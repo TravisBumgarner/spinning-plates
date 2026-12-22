@@ -1,5 +1,4 @@
-import log from 'electron-log/main'
-import type { AppId, Connection, ConnectionState } from '@/shared/connections'
+import type { AppId, ConnectionSource, ConnectionState, Connections } from '@/shared/connections'
 import { isMissing, run } from './commandLine'
 
 const TIMEOUT = 45_000
@@ -34,20 +33,20 @@ const connectorState = (list: string, name: string): ConnectionState => {
   return line.endsWith('Connected') ? 'connected' : 'needs-login'
 }
 
-export const listConnections = async (): Promise<Connection[]> => {
-  const [claude, github, list] = await Promise.all([
-    checkLogin('claude', ['auth', 'status']),
-    checkLogin('gh', ['auth', 'status']),
-    run('claude', ['mcp', 'list'], { timeout: TIMEOUT }).catch((error) => {
-      log.error('Could not list connectors', error)
-      return ''
-    }),
-  ])
-  return [
-    { id: 'claude', state: claude },
-    { id: 'github', state: github },
-    { id: 'slack', state: connectorState(list, CONNECTORS.slack) },
-    { id: 'linear', state: connectorState(list, CONNECTORS.linear) },
-    { id: 'front', state: connectorState(list, CONNECTORS.front) },
-  ]
+const lookUpConnectors = async (): Promise<Connections> => {
+  const list = await run('claude', ['mcp', 'list'], { timeout: TIMEOUT }).catch((error) => {
+    if (isMissing(error)) return ''
+    throw error
+  })
+  return {
+    slack: connectorState(list, CONNECTORS.slack),
+    linear: connectorState(list, CONNECTORS.linear),
+    front: connectorState(list, CONNECTORS.front),
+  }
+}
+
+export const lookUpConnections = async (source: ConnectionSource): Promise<Connections> => {
+  if (source === 'claude') return { claude: await checkLogin('claude', ['auth', 'status']) }
+  if (source === 'github') return { github: await checkLogin('gh', ['auth', 'status']) }
+  return lookUpConnectors()
 }

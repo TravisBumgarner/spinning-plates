@@ -33,7 +33,7 @@ export default function Terminal({ request, isActive }: Props) {
     const stopExit = window.api.onTerminalExit((endedId) => {
       if (endedId !== id) return
       terminal.write('\r\n\r\nFinished. You can close this tab.\r\n')
-      noteExit()
+      noteExit(request)
     })
     terminal.onData((data) => void window.api.writeTerminal(id, data))
     terminal.onResize(({ cols, rows }) => void window.api.resizeTerminal(id, { cols, rows }))

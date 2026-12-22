@@ -58,7 +58,8 @@ type State = Snapshot & {
   check: Check
   query: string
   show: Show
-  screen: 'home' | 'board'
+  screen: 'setup' | 'home' | 'board'
+  hasFinishedSetup: boolean
   hasSaveFailed: boolean
   onNodesChange: (changes: NodeChangeset<BoardNode>) => void
   onEdgesChange: (changes: EdgeChangeset) => void
@@ -72,6 +73,9 @@ type State = Snapshot & {
   updateGroup: (id: string, title: string) => void
   addArrow: (from: string, to: string) => void
   setArrowKind: (id: string, kind: ArrowKind) => void
+  /** `isFirst` when nobody has been through it before. */
+  showSetup: (isFirst: boolean) => void
+  finishSetup: () => void
   setCheck: (check: Check) => void
   /** Files what a check found, and notes which links it read. */
   addSuggestions: (result: CheckResult, checkedAt: string) => void
@@ -230,6 +234,7 @@ export const useStore = create<State>()(
       query: '',
       show: 'all',
       screen: 'home',
+      hasFinishedSetup: true,
       hasSaveFailed: false,
       onNodesChange: (changes) =>
         set((state) => {
@@ -380,6 +385,8 @@ export const useStore = create<State>()(
             `group:${id}`,
           ),
         ),
+      showSetup: (isFirst) => set({ screen: 'setup', hasFinishedSetup: !isFirst }),
+      finishSetup: () => set({ screen: 'home', hasFinishedSetup: true }),
       setCheck: (check) => set({ check }),
       addSuggestions: ({ suggestions, checkedIds }, checkedAt) =>
         set((state) => {

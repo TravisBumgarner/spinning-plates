@@ -6,13 +6,13 @@ import { useCallback, useEffect, useState } from 'react'
 import type { RecentBoard } from '@/shared/api'
 import { runCommand } from '../commands'
 import BoardTile from '../components/BoardTile'
-import Connections from '../components/Connections'
+import { useStore } from '../store'
 import { TILE_WIDTH } from '../styles/styleConsts'
 
 export default function Home() {
   const [recents, setRecents] = useState<RecentBoard[] | null>(null)
 
-  const [isConnecting, setIsConnecting] = useState(false)
+  const showSetup = useStore((state) => state.showSetup)
 
   const refresh = useCallback(async () => setRecents(await window.api.listRecents()), [])
 
@@ -40,13 +40,12 @@ export default function Home() {
         <Typography variant="h1" sx={{ flexGrow: 1 }}>
           Your boards
         </Typography>
-        <Button onClick={() => setIsConnecting(true)}>Connections</Button>
+        <Button onClick={() => showSetup(false)}>Connections</Button>
         <Button onClick={() => void runCommand('open')}>Open…</Button>
         <Button variant="contained" onClick={() => void runCommand('new')}>
           New board
         </Button>
       </Stack>
-      {isConnecting && <Connections onClose={() => setIsConnecting(false)} />}
       {recents?.length === 0 && (
         <Typography color="textSecondary">Your boards will show up here.</Typography>
       )}

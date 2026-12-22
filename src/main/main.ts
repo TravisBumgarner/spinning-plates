@@ -8,17 +8,20 @@ import { UpdateSourceType, updateElectronApp } from 'update-electron-app'
 import { z } from 'zod'
 import type { Command, EditCommand, RecentBoard } from '@/shared/api'
 import { type Board, boardSchema } from '@/shared/board'
-import { terminalRequestSchema } from '@/shared/connections'
+import { connectionSourceSchema, terminalRequestSchema } from '@/shared/connections'
 import { resolveColor } from '@/shared/scales'
 import { THEME_IDS, THEMES, type ThemePreference } from '@/shared/themes'
 import { cancelCheck, checkForUpdates } from './checkForUpdates'
 import { findSessionFolder } from './claudeSessions'
-import { listConnections } from './connections'
+import { shellEnvironment } from './commandLine'
+import { lookUpConnections } from './connections'
 import {
   addRecent,
+  finishSetup,
   forgetRecent,
   getRecents,
   getThemePreference,
+  hasFinishedSetup,
   setThemePreference,
 } from './settings'
 import {
@@ -208,7 +211,11 @@ ipcMain.handle('check-for-updates', (_event, cards: unknown) =>
 )
 ipcMain.handle('cancel-check', cancelCheck)
 
-ipcMain.handle('list-connections', listConnections)
+ipcMain.handle('look-up-connections', (_event, source: unknown) =>
+  lookUpConnections(connectionSourceSchema.parse(source)),
+)
+ipcMain.handle('has-finished-setup', hasFinishedSetup)
+ipcMain.handle('finish-setup', finishSetup)
 
 const terminalId = z.uuid()
 const terminalSize = z.object({ cols: z.int().positive(), rows: z.int().positive() })
@@ -416,5 +423,7 @@ app.on('open-file', (event, target) => {
   mainWindow?.webContents.send('open-request', target)
 })
 
+// Takes about a second, so it is ready before the first terminal needs it.
+void shellEnvironment()
 void app.whenReady().then(createWindow)
 app.on('window-all-closed', () => app.quit())

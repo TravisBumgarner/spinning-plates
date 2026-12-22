@@ -1,5 +1,5 @@
 import type { Board, BoardCard, CheckResult } from './board'
-import type { Connection, TerminalRequest } from './connections'
+import type { ConnectionSource, Connections, TerminalRequest } from './connections'
 import type { ThemePreference } from './themes'
 
 export type FileCommand = 'home' | 'new' | 'open' | 'save' | 'save-as' | 'close'
@@ -50,7 +50,9 @@ export type Api = {
   /** Null when canceled. */
   checkForUpdates: (cards: BoardCard[]) => Promise<CheckResult | null>
   cancelCheck: () => Promise<void>
-  listConnections: () => Promise<Connection[]>
+  lookUpConnections: (source: ConnectionSource) => Promise<Connections>
+  hasFinishedSetup: () => Promise<boolean>
+  finishSetup: () => Promise<void>
   startTerminal: (id: string, request: TerminalRequest, size: TerminalSize) => Promise<void>
   writeTerminal: (id: string, data: string) => Promise<void>
   resizeTerminal: (id: string, size: TerminalSize) => Promise<void>

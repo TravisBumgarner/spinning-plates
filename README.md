@@ -21,7 +21,7 @@ The dev server uses port 5183. `npm run package` makes an unsigned local build i
 
 **Check for updates** reads the Slack messages, Linear issues and GitHub pull requests linked on unfinished cards, then lists suggestions to apply, change or dismiss. Nothing changes until you apply it. It runs your own `claude` command with read-only Slack and Linear tools, and reads GitHub through `gh`. Front emails are not checked yet.
 
-**Connections** on the home page shows which apps are logged in and logs in to the rest. Claude sessions on a card open in a terminal beside the board.
+The first launch goes through connecting each app. **Connections** on the home page brings that back. Claude sessions on a card open in a terminal beside the board.
 
 ## Shortcuts
 

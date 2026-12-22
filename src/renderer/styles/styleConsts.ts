@@ -12,6 +12,7 @@ export const CARD_HEIGHT = 76
 export const STRIPE_WIDTH = 10
 export const TEXT_WIDTH = { heading: 800, note: 360 } as const
 export const FINDER_WIDTH = { search: 180, show: 150 } as const
+export const SETUP_WIDTH = 560
 export const TERMINAL_WIDTH = 'min(640px, 45%)'
 export const DETAILS_WIDTH = 320
 /** Fits the whole board between the toolbars. */

@@ -4,8 +4,12 @@ import { type ThemePreference, themePreferenceSchema } from '@/shared/themes'
 
 const RECENTS_LIMIT = 50
 
-const store = new Store<{ theme: ThemePreference; recents: string[] }>({
-  defaults: { theme: 'system', recents: [] },
+const store = new Store<{
+  theme: ThemePreference
+  recents: string[]
+  hasFinishedSetup: boolean
+}>({
+  defaults: { theme: 'system', recents: [], hasFinishedSetup: false },
 })
 
 // A theme can be removed between versions, so an unknown one falls back.
@@ -14,6 +18,10 @@ export const getThemePreference = (): ThemePreference =>
 
 export const setThemePreference = (preference: ThemePreference): void =>
   store.set('theme', preference)
+
+export const hasFinishedSetup = (): boolean => store.get('hasFinishedSetup') === true
+
+export const finishSetup = (): void => store.set('hasFinishedSetup', true)
 
 /** Paths of boards opened or saved, latest first. */
 export const getRecents = (): string[] => z.array(z.string()).catch([]).parse(store.get('recents'))
