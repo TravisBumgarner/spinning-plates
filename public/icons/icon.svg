@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <title>Spinning Plates</title>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="#14363a"/>
+  <g stroke="#efeeec" stroke-width="22" stroke-linecap="round">
+    <path d="M512 440V912M300 610V912M724 640V912"/>
+  </g>
+  <g stroke="#14363a" stroke-width="14">
+    <ellipse cx="512" cy="410" rx="190" ry="48" fill="#e0b36a" transform="rotate(-7 512 410)"/>
+    <ellipse cx="300" cy="592" rx="130" ry="36" fill="#dd8f74" transform="rotate(9 300 592)"/>
+    <ellipse cx="724" cy="622" rx="130" ry="36" fill="#7fc0c7" transform="rotate(-11 724 622)"/>
+  </g>
+</svg>

@@ -1,0 +1,308 @@
+import { readFile, rename, stat, writeFile } from 'node:fs/promises'
+import { homedir } from 'node:os'
+import path from 'node:path'
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, shell } from 'electron'
+import log from 'electron-log/main'
+import { UpdateSourceType, updateElectronApp } from 'update-electron-app'
+import { z } from 'zod'
+import type { Command, EditCommand, RecentBoard } from '@/shared/api'
+import { type Board, boardSchema } from '@/shared/board'
+import { resolveColor } from '@/shared/scales'
+import { THEME_IDS, THEMES, type ThemePreference } from '@/shared/themes'
+import {
+  addRecent,
+  forgetRecent,
+  getRecents,
+  getThemePreference,
+  setThemePreference,
+} from './settings'
+
+const FILTERS = [{ name: 'Spinning Plates board', extensions: ['plates'] }]
+
+let mainWindow: BrowserWindow | null = null
+let filePath: string | null = null
+let isDirty = false
+
+const nameOf = (target: string) => path.basename(target, '.plates')
+const boardName = () => (filePath ? nameOf(filePath) : 'Untitled')
+
+const setFile = (next: string | null) => {
+  filePath = next
+  mainWindow?.setTitle(boardName())
+  mainWindow?.setRepresentedFilename(next ?? '')
+}
+
+const showError = (title: string, error: unknown) => {
+  log.error(title, error)
+  dialog.showErrorBox(title, error instanceof Error ? error.message : String(error))
+}
+
+// Written beside the original and swapped in, so a crash mid-write cannot truncate a board.
+const writeBoard = async (target: string, board: Board) => {
+  const temporary = `${target}.tmp`
+  await writeFile(temporary, `${JSON.stringify(board, null, 2)}\n`)
+  await rename(temporary, target)
+}
+
+const readBoard = async (target: string): Promise<Board> =>
+  boardSchema.parse(JSON.parse(await readFile(target, 'utf8')))
+
+const describeRecent = async (target: string): Promise<RecentBoard> => {
+  const [board, stats] = await Promise.all([
+    readBoard(target).catch(() => null),
+    stat(target).catch(() => null),
+  ])
+  return {
+    path: target,
+    name: nameOf(target),
+    folder: path.dirname(target).replace(homedir(), '~'),
+    modifiedAt: stats?.mtimeMs ?? null,
+    board,
+  }
+}
+
+/** The page may only name files already on the home screen. */
+const parseRecent = (target: unknown): string =>
+  z
+    .string()
+    .refine((value) => getRecents().includes(value), 'Not a recent board')
+    .parse(target)
+
+const send = (command: Command) => mainWindow?.webContents.send('command', command)
+
+const pickBoard = async (): Promise<string | null> => {
+  if (!mainWindow) return null
+  const result = await dialog.showOpenDialog(mainWindow, {
+    filters: FILTERS,
+    properties: ['openFile'],
+  })
+  return result.canceled ? null : (result.filePaths[0] ?? null)
+}
+
+ipcMain.handle('open', async (_event, requested: unknown) => {
+  const target = requested === undefined ? await pickBoard() : parseRecent(requested)
+  if (!target) return null
+  try {
+    const board = await readBoard(target)
+    setFile(target)
+    addRecent(target)
+    return board
+  } catch (error) {
+    showError(`Could not open ${path.basename(target)}`, error)
+    return null
+  }
+})
+
+ipcMain.handle('save', async (_event, input: unknown, saveAs: unknown) => {
+  if (!mainWindow) return false
+  try {
+    const board = boardSchema.parse(input)
+    let target = filePath
+    if (!target || saveAs === true) {
+      const result = await dialog.showSaveDialog(mainWindow, {
+        defaultPath: filePath ?? 'Untitled.plates',
+        filters: FILTERS,
+      })
+      if (result.canceled || !result.filePath) return false
+      target = result.filePath
+    }
+    await writeBoard(target, board)
+    setFile(target)
+    addRecent(target)
+    return true
+  } catch (error) {
+    showError('Could not save this board', error)
+    return false
+  }
+})
+
+ipcMain.handle('start-new', () => setFile(null))
+
+ipcMain.handle('go-home', () => {
+  setFile(null)
+  mainWindow?.setTitle(app.name)
+})
+
+ipcMain.handle('list-recents', () => Promise.all(getRecents().map(describeRecent)))
+ipcMain.handle('forget-recent', (_event, target: unknown) => forgetRecent(parseRecent(target)))
+ipcMain.handle('show-in-finder', (_event, target: unknown) =>
+  shell.showItemInFolder(parseRecent(target)),
+)
+
+ipcMain.handle('set-dirty', (_event, dirty: unknown) => {
+  isDirty = z.boolean().parse(dirty)
+  mainWindow?.setDocumentEdited(isDirty)
+})
+
+ipcMain.handle('ask-to-save', async () => {
+  if (!mainWindow) return 'cancel'
+  const { response } = await dialog.showMessageBox(mainWindow, {
+    type: 'warning',
+    message: `Save changes to ${boardName()}?`,
+    detail: 'Your changes will be lost if you don’t save them.',
+    buttons: ['Save', 'Cancel', 'Don’t Save'],
+    defaultId: 0,
+    cancelId: 1,
+  })
+  return (['save', 'cancel', 'discard'] as const)[response]
+})
+
+ipcMain.handle('close', () => mainWindow?.destroy())
+
+ipcMain.handle('get-theme-preference', getThemePreference)
+
+ipcMain.handle('log-error', (_event, message: unknown, context: unknown) => {
+  log.error(z.string().parse(message), context)
+})
+
+const canvasColor = () => {
+  const preference = getThemePreference()
+  const systemTheme = nativeTheme.shouldUseDarkColors ? 'dark' : 'light'
+  return resolveColor(THEMES[preference === 'system' ? systemTheme : preference].colors.canvas)
+}
+
+// Also decides what the page's `prefers-color-scheme` and the native dialogs use.
+const applyTheme = () => {
+  const preference = getThemePreference()
+  nativeTheme.themeSource = preference === 'system' ? 'system' : THEMES[preference].mode
+}
+
+const themeItem = (label: string, preference: ThemePreference) => ({
+  label,
+  type: 'radio' as const,
+  checked: getThemePreference() === preference,
+  click: () => {
+    setThemePreference(preference)
+    applyTheme()
+    mainWindow?.setBackgroundColor(canvasColor())
+    mainWindow?.webContents.send('theme-preference', preference)
+  },
+})
+
+/** For keys the save dialog's own text field needs too, which would otherwise never get them. */
+const editCommand = (label: string, accelerator: string, name: EditCommand, action: string) => ({
+  label,
+  accelerator,
+  click: () => {
+    if (mainWindow?.webContents.isFocused()) send(name)
+    else if (process.platform === 'darwin') Menu.sendActionToFirstResponder(action)
+  },
+})
+
+const command = (label: string, accelerator: string | undefined, name: Command) => ({
+  label,
+  accelerator,
+  click: () => send(name),
+})
+
+const createWindow = () => {
+  mainWindow = new BrowserWindow({
+    width: 1200,
+    height: 800,
+    title: app.name,
+    // Shown until the page paints, so a dark theme does not open with a white flash.
+    backgroundColor: canvasColor(),
+    webPreferences: { preload: path.join(__dirname, 'preload.js') },
+  })
+  // The page's own <title> would otherwise replace the file name.
+  mainWindow.on('page-title-updated', (event) => event.preventDefault())
+  mainWindow.on('close', (event) => {
+    if (!isDirty) return
+    event.preventDefault()
+    send('close')
+  })
+  mainWindow.on('closed', () => {
+    mainWindow = null
+  })
+  mainWindow.webContents.on('render-process-gone', (_event, details) => {
+    log.error('The window crashed', details)
+    // Nothing is left to answer the save prompt, which would make the window impossible to close.
+    isDirty = false
+  })
+  mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+
+  if (MAIN_WINDOW_VITE_DEV_SERVER_URL) {
+    void mainWindow.loadURL(MAIN_WINDOW_VITE_DEV_SERVER_URL)
+  } else {
+    void mainWindow.loadFile(
+      path.join(__dirname, `../renderer/${MAIN_WINDOW_VITE_NAME}/index.html`),
+    )
+  }
+}
+
+log.initialize()
+log.errorHandler.startCatching()
+applyTheme()
+
+updateElectronApp({
+  // The update service only matches the all-lowercase repo path.
+  updateSource: {
+    type: UpdateSourceType.ElectronPublicUpdateService,
+    repo: 'travisbumgarner/spinning-plates',
+  },
+  logger: log,
+})
+
+Menu.setApplicationMenu(
+  Menu.buildFromTemplate([
+    ...(process.platform === 'darwin' ? [{ role: 'appMenu' as const }] : []),
+    {
+      label: 'File',
+      submenu: [
+        command('New Board', 'CmdOrCtrl+N', 'new'),
+        command('Open…', 'CmdOrCtrl+O', 'open'),
+        command('Home', 'CmdOrCtrl+Shift+H', 'home'),
+        { type: 'separator' },
+        command('Save', 'CmdOrCtrl+S', 'save'),
+        command('Save As…', 'CmdOrCtrl+Shift+S', 'save-as'),
+        { type: 'separator' },
+        { role: 'close' },
+      ],
+    },
+    {
+      label: 'Edit',
+      submenu: [
+        editCommand('Undo', 'CmdOrCtrl+Z', 'undo', 'undo:'),
+        editCommand('Redo', 'CmdOrCtrl+Shift+Z', 'redo', 'redo:'),
+        { type: 'separator' },
+        { role: 'cut' },
+        { role: 'copy' },
+        { role: 'paste' },
+        command('Duplicate', 'CmdOrCtrl+D', 'duplicate'),
+        { type: 'separator' },
+        editCommand('Select All', 'CmdOrCtrl+A', 'select-all', 'selectAll:'),
+      ],
+    },
+    {
+      label: 'View',
+      submenu: [
+        command('Zoom In', 'CmdOrCtrl+=', 'zoom-in'),
+        command('Zoom Out', 'CmdOrCtrl+-', 'zoom-out'),
+        command('Actual Size', 'CmdOrCtrl+0', 'zoom-reset'),
+        command('Zoom to Fit', undefined, 'zoom-fit'),
+        { type: 'separator' },
+        {
+          label: 'Theme',
+          submenu: [
+            themeItem('Match System', 'system'),
+            { type: 'separator' },
+            ...THEME_IDS.map((id) => themeItem(THEMES[id].name, id)),
+          ],
+        },
+      ],
+    },
+    // Reloading throws away unsaved cards, so it is a development tool only.
+    ...(app.isPackaged
+      ? []
+      : [
+          {
+            label: 'Develop',
+            submenu: [{ role: 'reload' as const }, { role: 'toggleDevTools' as const }],
+          },
+        ]),
+    { role: 'windowMenu' },
+  ]),
+)
+
+void app.whenReady().then(createWindow)
+app.on('window-all-closed', () => app.quit())
