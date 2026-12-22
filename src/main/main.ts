@@ -10,6 +10,7 @@ import type { Command, EditCommand, RecentBoard } from '@/shared/api'
 import { type Board, boardSchema } from '@/shared/board'
 import { resolveColor } from '@/shared/scales'
 import { THEME_IDS, THEMES, type ThemePreference } from '@/shared/themes'
+import { findSessionFolder } from './claudeSessions'
 import {
   addRecent,
   forgetRecent,
@@ -180,6 +181,10 @@ ipcMain.handle('ask-to-save', async () => {
 
 ipcMain.handle('close', () => mainWindow?.destroy())
 
+ipcMain.handle('find-session-folder', (_event, sessionId: unknown) =>
+  findSessionFolder(z.uuid().parse(sessionId)),
+)
+
 ipcMain.handle('get-theme-preference', getThemePreference)
 
 ipcMain.handle('log-error', (_event, message: unknown, context: unknown) => {
@@ -260,7 +265,14 @@ const createWindow = () => {
     // Nothing is left to answer the save prompt, which would make the window impossible to close.
     isDirty = false
   })
-  mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  // Links on cards open in the browser; the window itself never leaves the app.
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//i.test(url)) void shell.openExternal(url)
+    return { action: 'deny' }
+  })
+  mainWindow.webContents.on('will-navigate', (event) => {
+    if (event.url !== mainWindow?.webContents.getURL()) event.preventDefault()
+  })
 
   if (MAIN_WINDOW_VITE_DEV_SERVER_URL) {
     void mainWindow.loadURL(MAIN_WINDOW_VITE_DEV_SERVER_URL)

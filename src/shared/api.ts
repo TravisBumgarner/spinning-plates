@@ -38,6 +38,8 @@ export type Api = {
   /** Only for when autosave has failed and the window is about to lose the board. */
   askToSave: () => Promise<'save' | 'discard' | 'cancel'>
   close: () => Promise<void>
+  /** Empty when Claude has no record of the session on this Mac. */
+  findSessionFolder: (sessionId: string) => Promise<string>
   getThemePreference: () => Promise<ThemePreference>
   onThemePreference: (handler: (preference: ThemePreference) => void) => () => void
   logError: (message: string, context: Record<string, unknown>) => Promise<void>

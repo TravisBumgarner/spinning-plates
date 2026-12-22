@@ -3,6 +3,7 @@ import Select from '@mui/material/Select'
 import { styled } from '@mui/material/styles'
 import { Handle, type NodeProps, Position } from '@xyflow/react'
 import { STATUSES, type Status } from '@/shared/board'
+import { nameOfUrl } from '../links'
 import { type CardNode, useStore } from '../store'
 import { CARD_WIDTH, FONT_SIZES, RADIUS, SPACING, STRIPE_WIDTH } from '../styles/styleConsts'
 import CardTitle from './CardTitle'
@@ -35,13 +36,25 @@ const StatusSelect = styled(Select<Status>)(({ theme, value }) => ({
   '.MuiSelect-icon': { color: 'inherit' },
 }))
 
+const Row = styled('div')({
+  display: 'flex',
+  flexWrap: 'wrap',
+  gap: `${SPACING.xs}px ${SPACING.sm}px`,
+  marginTop: SPACING.sm,
+  fontSize: FONT_SIZES.small,
+  overflowWrap: 'anywhere',
+  a: { color: 'inherit' },
+})
+
 export default function Card({ id, data, selected }: NodeProps<CardNode>) {
   const updateCard = useStore((state) => state.updateCard)
+  const openAsks = data.asks.filter((ask) => !ask.hasReplied)
 
   return (
     <Root status={data.status} data-selected={selected}>
       <Handle type="target" position={Position.Top} />
-      <CardTitle id={id} />
+      <CardTitle id={id} title={data.title} />
+      {data.owner && <Row>{data.owner}</Row>}
       {/* `nokey` stops Backspace in the status menu from deleting the card. */}
       <StatusSelect
         className="nodrag nokey"
@@ -58,6 +71,18 @@ export default function Card({ id, data, selected }: NodeProps<CardNode>) {
           </MenuItem>
         ))}
       </StatusSelect>
+      {openAsks.length > 0 && (
+        <Row>Waiting on {openAsks.map((ask) => ask.person || 'someone').join(', ')}</Row>
+      )}
+      {data.links.length > 0 && (
+        <Row>
+          {data.links.map(({ id: linkId, url, label }) => (
+            <a key={linkId} className="nodrag" href={url} target="_blank" rel="noreferrer">
+              {label || nameOfUrl(url)}
+            </a>
+          ))}
+        </Row>
+      )}
       <Handle type="source" position={Position.Bottom} />
     </Root>
   )

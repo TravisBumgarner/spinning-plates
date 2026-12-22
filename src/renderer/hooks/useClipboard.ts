@@ -2,6 +2,7 @@ import { useReactFlow } from '@xyflow/react'
 import { useEffect } from 'react'
 import { boardSchema } from '@/shared/board'
 import { isTyping } from '../focus'
+import { findUrls, makeLinks } from '../links'
 import { log } from '../log'
 import { selectedCards, useStore } from '../store'
 import { CARD_WIDTH, GRID_GAP } from '../styles/styleConsts'
@@ -38,7 +39,7 @@ export const useClipboard = (): void => {
     const onPaste = (event: ClipboardEvent) => {
       if (isTyping() || !event.clipboardData) return
       event.preventDefault()
-      const { insert, addCard } = useStore.getState()
+      const { nodes, insert, addCard, updateCard } = useStore.getState()
       const topLeft = screenToFlowPosition({ x: 0, y: 0 })
       const bottomRight = screenToFlowPosition({ x: window.innerWidth, y: window.innerHeight })
       const center = { x: (topLeft.x + bottomRight.x) / 2, y: (topLeft.y + bottomRight.y) / 2 }
@@ -46,6 +47,13 @@ export const useClipboard = (): void => {
       const json = event.clipboardData.getData(CARDS_TYPE)
       if (!json) {
         const text = event.clipboardData.getData('text/plain').trim()
+        const picked = nodes.filter((node) => node.selected)
+        const urls = findUrls(text)
+        if (picked.length === 1 && urls.length === 1 && urls[0] === text) {
+          const [{ id, data }] = picked
+          updateCard(id, { links: [...data.links, ...makeLinks(urls)] })
+          return
+        }
         if (text) addCard({ x: center.x - CARD_WIDTH / 2, y: center.y }, { title: text })
         return
       }

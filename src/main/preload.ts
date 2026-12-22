@@ -26,6 +26,7 @@ const api: Api = {
   setDirty: (dirty) => ipcRenderer.invoke('set-dirty', dirty),
   askToSave: () => ipcRenderer.invoke('ask-to-save'),
   close: () => ipcRenderer.invoke('close'),
+  findSessionFolder: (sessionId) => ipcRenderer.invoke('find-session-folder', sessionId),
   getThemePreference: () => ipcRenderer.invoke('get-theme-preference'),
   onThemePreference: subscribe('theme-preference'),
   logError: (message, context) => ipcRenderer.invoke('log-error', message, context),

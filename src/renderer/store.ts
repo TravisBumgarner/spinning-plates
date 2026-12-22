@@ -7,10 +7,10 @@ import {
 } from '@xyflow/react'
 import { create } from 'zustand'
 import { devtools } from 'zustand/middleware'
-import type { Board, Status } from '@/shared/board'
+import { type Board, type BoardCard, type CardData, EMPTY_CARD } from '@/shared/board'
 import { CARD_HEIGHT, CARD_WIDTH } from './styles/styleConsts'
 
-export type CardNode = Node<{ title: string; status: Status }, 'card'>
+export type CardNode = Node<CardData, 'card'>
 type Cards = Pick<Board, 'cards' | 'arrows'>
 type Point = { x: number; y: number }
 
@@ -75,11 +75,11 @@ const commit = (
   }
 }
 
-const makeNode = ({ id, title, status, x, y }: Board['cards'][number]): CardNode => ({
+const makeNode = ({ id, x, y, ...data }: BoardCard): CardNode => ({
   id,
   type: 'card',
   position: { x, y },
-  data: { title, status },
+  data,
 })
 
 const makeEdge = ({ id, from, to }: Board['arrows'][number]): Edge => ({
@@ -126,7 +126,7 @@ export const useStore = create<State>()(
       addCard: ({ x, y }, { title = '', after, before } = {}) =>
         set((state) => {
           const id = crypto.randomUUID()
-          const node = { ...makeNode({ id, title, status: 'To Do', x, y }), selected: true }
+          const node = { ...makeNode({ ...EMPTY_CARD, id, title, x, y }), selected: true }
           const edges = [...state.edges]
           if (after) edges.push(makeEdge({ id: crypto.randomUUID(), from: after, to: id }))
           if (before) edges.push(makeEdge({ id: crypto.randomUUID(), from: id, to: before }))
