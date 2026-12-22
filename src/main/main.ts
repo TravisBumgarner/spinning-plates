@@ -1,4 +1,5 @@
-import { readFile, rename, stat, writeFile } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
+import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import path from 'node:path'
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, shell } from 'electron'
@@ -26,10 +27,22 @@ let isDirty = false
 const nameOf = (target: string) => path.basename(target, '.plates')
 const boardName = () => (filePath ? nameOf(filePath) : 'Untitled')
 
+const draftsFolder = () => path.join(app.getPath('userData'), 'Drafts')
+const isDraft = (target: string | null) =>
+  target !== null && path.dirname(target) === draftsFolder()
+
+const newDraftPath = (): string => {
+  for (let number = 1; ; number += 1) {
+    const name = number === 1 ? 'Untitled' : `Untitled ${number}`
+    const target = path.join(draftsFolder(), `${name}.plates`)
+    if (!existsSync(target)) return target
+  }
+}
+
 const setFile = (next: string | null) => {
   filePath = next
   mainWindow?.setTitle(boardName())
-  mainWindow?.setRepresentedFilename(next ?? '')
+  mainWindow?.setRepresentedFilename(isDraft(next) ? '' : (next ?? ''))
 }
 
 const showError = (title: string, error: unknown) => {
@@ -39,6 +52,7 @@ const showError = (title: string, error: unknown) => {
 
 // Written beside the original and swapped in, so a crash mid-write cannot truncate a board.
 const writeBoard = async (target: string, board: Board) => {
+  await mkdir(path.dirname(target), { recursive: true })
   const temporary = `${target}.tmp`
   await writeFile(temporary, `${JSON.stringify(board, null, 2)}\n`)
   await rename(temporary, target)
@@ -57,6 +71,7 @@ const describeRecent = async (target: string): Promise<RecentBoard> => {
     name: nameOf(target),
     folder: path.dirname(target).replace(homedir(), '~'),
     modifiedAt: stats?.mtimeMs ?? null,
+    isDraft: isDraft(target),
     board,
   }
 }
@@ -93,22 +108,37 @@ ipcMain.handle('open', async (_event, requested: unknown) => {
   }
 })
 
-ipcMain.handle('save', async (_event, input: unknown, saveAs: unknown) => {
+ipcMain.handle('save', async (_event, input: unknown) => {
+  try {
+    if (!filePath) throw new Error('No board is open')
+    const target = filePath
+    await writeBoard(target, boardSchema.parse(input))
+    if (getRecents()[0] !== target) addRecent(target)
+    return true
+  } catch (error) {
+    // The page shows this itself; a dialog here would reappear with every autosave.
+    log.error('Could not save', error)
+    return false
+  }
+})
+
+ipcMain.handle('save-as', async (_event, input: unknown) => {
   if (!mainWindow) return false
   try {
     const board = boardSchema.parse(input)
-    let target = filePath
-    if (!target || saveAs === true) {
-      const result = await dialog.showSaveDialog(mainWindow, {
-        defaultPath: filePath ?? 'Untitled.plates',
-        filters: FILTERS,
-      })
-      if (result.canceled || !result.filePath) return false
-      target = result.filePath
+    const previous = filePath
+    const result = await dialog.showSaveDialog(mainWindow, {
+      defaultPath: previous && !isDraft(previous) ? previous : `${boardName()}.plates`,
+      filters: FILTERS,
+    })
+    if (result.canceled || !result.filePath) return false
+    await writeBoard(result.filePath, board)
+    setFile(result.filePath)
+    if (previous && isDraft(previous) && previous !== result.filePath) {
+      await rm(previous, { force: true })
+      forgetRecent(previous)
     }
-    await writeBoard(target, board)
-    setFile(target)
-    addRecent(target)
+    addRecent(result.filePath)
     return true
   } catch (error) {
     showError('Could not save this board', error)
@@ -116,7 +146,8 @@ ipcMain.handle('save', async (_event, input: unknown, saveAs: unknown) => {
   }
 })
 
-ipcMain.handle('start-new', () => setFile(null))
+ipcMain.handle('is-draft', () => isDraft(filePath))
+ipcMain.handle('start-new', () => setFile(newDraftPath()))
 
 ipcMain.handle('go-home', () => {
   setFile(null)
@@ -138,9 +169,9 @@ ipcMain.handle('ask-to-save', async () => {
   if (!mainWindow) return 'cancel'
   const { response } = await dialog.showMessageBox(mainWindow, {
     type: 'warning',
-    message: `Save changes to ${boardName()}?`,
-    detail: 'Your changes will be lost if you don’t save them.',
-    buttons: ['Save', 'Cancel', 'Don’t Save'],
+    message: `${boardName()} couldn’t be saved`,
+    detail: 'Your latest changes will be lost unless you save them somewhere else.',
+    buttons: ['Save As…', 'Cancel', 'Discard Changes'],
     defaultId: 0,
     cancelId: 1,
   })
@@ -153,6 +184,16 @@ ipcMain.handle('get-theme-preference', getThemePreference)
 
 ipcMain.handle('log-error', (_event, message: unknown, context: unknown) => {
   log.error(z.string().parse(message), context)
+})
+
+ipcMain.handle('move-to-trash', async (_event, requested: unknown) => {
+  const target = parseRecent(requested)
+  try {
+    await shell.trashItem(target)
+    forgetRecent(target)
+  } catch (error) {
+    showError(`Could not move ${path.basename(target)} to the Trash`, error)
+  }
 })
 
 const canvasColor = () => {

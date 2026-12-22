@@ -20,9 +20,9 @@ const describe = ({ board, modifiedAt }: RecentBoard): string => {
   return `Edited ${formatEdited(modifiedAt)}`
 }
 
-type Props = { recent: RecentBoard; onForget: () => void }
+type Props = { recent: RecentBoard; onForget: () => void; onTrash: () => void }
 
-export default function BoardTile({ recent, onForget }: Props) {
+export default function BoardTile({ recent, onForget, onTrash }: Props) {
   const [menuAt, setMenuAt] = useState<{ left: number; top: number } | null>(null)
   const openMenu = (event: MouseEvent) => {
     event.preventDefault()
@@ -59,7 +59,7 @@ export default function BoardTile({ recent, onForget }: Props) {
             {describe(recent)}
           </Typography>
           <Typography noWrap variant="body2" color="textSecondary">
-            {recent.folder}
+            {recent.isDraft ? 'Draft' : recent.folder}
           </Typography>
         </Box>
       </CardActionArea>
@@ -83,7 +83,13 @@ export default function BoardTile({ recent, onForget }: Props) {
         >
           Show in Finder
         </MenuItem>
-        <MenuItem onClick={choose(onForget)}>Remove from Home</MenuItem>
+        {/* Taking a draft off Home would leave no way to find it again. */}
+        {!(recent.isDraft && recent.board) && (
+          <MenuItem onClick={choose(onForget)}>Remove from Home</MenuItem>
+        )}
+        <MenuItem disabled={recent.modifiedAt === null} onClick={choose(onTrash)}>
+          Move to Trash
+        </MenuItem>
       </Menu>
     </Card>
   )

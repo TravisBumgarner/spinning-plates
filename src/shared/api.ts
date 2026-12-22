@@ -11,6 +11,8 @@ export type RecentBoard = {
   name: string
   folder: string
   modifiedAt: number | null
+  /** Never given a place of its own, so the app is keeping it. */
+  isDraft: boolean
   /** Null when the file was moved, deleted or cannot be read. */
   board: Board | null
 }
@@ -19,8 +21,11 @@ export type Api = {
   onCommand: (handler: (command: Command) => void) => () => void
   /** Null when the picker was canceled or the file could not be read. */
   open: (path?: string) => Promise<Board | null>
-  /** False when canceled or failed; the board is still unsaved. */
-  save: (board: Board, saveAs: boolean) => Promise<boolean>
+  /** Writes to the open file without asking anything. False when it failed. */
+  save: (board: Board) => Promise<boolean>
+  /** Asks where to put it. False when canceled or failed. */
+  saveAs: (board: Board) => Promise<boolean>
+  isDraft: () => Promise<boolean>
   startNew: () => Promise<void>
   goHome: () => Promise<void>
   /** Most recently opened first. */
@@ -28,7 +33,9 @@ export type Api = {
   /** Only takes the board off the home screen; the file stays. */
   forgetRecent: (path: string) => Promise<void>
   showInFinder: (path: string) => Promise<void>
+  moveToTrash: (path: string) => Promise<void>
   setDirty: (dirty: boolean) => Promise<void>
+  /** Only for when autosave has failed and the window is about to lose the board. */
   askToSave: () => Promise<'save' | 'discard' | 'cancel'>
   close: () => Promise<void>
   getThemePreference: () => Promise<ThemePreference>

@@ -32,6 +32,7 @@ type State = Snapshot & {
   /** The card whose title should take focus next. */
   editingId: string | null
   screen: 'home' | 'board'
+  hasSaveFailed: boolean
   onNodesChange: (changes: NodeChangeset<CardNode>) => void
   onEdgesChange: (changes: EdgeChangeset) => void
   /** `after` and `before` name a card to connect the new one to. */
@@ -49,6 +50,7 @@ type State = Snapshot & {
   /** Opens a board, or clears it away and shows the home screen. */
   load: (board: Board | null) => void
   markSaved: (revision: number) => void
+  markSaveFailed: () => void
 }
 
 const HISTORY_LIMIT = 200
@@ -103,6 +105,7 @@ export const useStore = create<State>()(
       loads: 0,
       editingId: null,
       screen: 'home',
+      hasSaveFailed: false,
       onNodesChange: (changes) =>
         set((state) => {
           const nodes = changes.applyTo(state.nodes)
@@ -220,10 +223,12 @@ export const useStore = create<State>()(
           stepKey: null,
           loads: state.loads + 1,
           editingId: null,
+          hasSaveFailed: false,
           screen: board ? 'board' : 'home',
         }))
       },
-      markSaved: (revision) => set({ savedRevision: revision }),
+      markSaved: (revision) => set({ savedRevision: revision, hasSaveFailed: false }),
+      markSaveFailed: () => set({ hasSaveFailed: true }),
     }),
     { name: 'board' },
   ),

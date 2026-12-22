@@ -4,24 +4,45 @@ import { log } from './log'
 import { isDirty, selectedCards, toBoard, useStore } from './store'
 import { GRID_GAP } from './styles/styleConsts'
 
-const save = async (saveAs: boolean): Promise<boolean> => {
+const AUTOSAVE_DELAY = 800
+
+let autosaveTimer: number | undefined
+let lastSave: Promise<boolean> = Promise.resolve(true)
+
+const write = async (how: 'save' | 'saveAs'): Promise<boolean> => {
   const state = useStore.getState()
-  const saved = await window.api.save(toBoard(state), saveAs)
-  if (saved) state.markSaved(state.revision)
-  return saved
+  if (state.screen !== 'board' || (how === 'save' && !isDirty(state))) return true
+  const isSaved = await window.api[how](toBoard(state))
+  if (isSaved) state.markSaved(state.revision)
+  else if (how === 'save') state.markSaveFailed()
+  return isSaved
+}
+
+/** One at a time, so an older version can never land on top of a newer one. */
+const save = (how: 'save' | 'saveAs' = 'save'): Promise<boolean> => {
+  window.clearTimeout(autosaveTimer)
+  lastSave = lastSave
+    .then(() => write(how))
+    .catch((error) => {
+      log.error(error, { how })
+      return false
+    })
+  return lastSave
 }
 
 /** Resolves false when the person backed out and the board must stay as it is. */
 const settleChanges = async (): Promise<boolean> => {
-  if (!isDirty(useStore.getState())) return true
+  if (await save()) return true
   const answer = await window.api.askToSave()
-  if (answer === 'save') return save(false)
+  if (answer === 'save') return save('saveAs')
   return answer === 'discard'
 }
 
 const run = async (command: FileCommand, path?: string): Promise<void> => {
   if (command === 'save' || command === 'save-as') {
-    if (useStore.getState().screen === 'board') await save(command === 'save-as')
+    if (useStore.getState().screen !== 'board') return
+    const needsPlace = command === 'save-as' || (await window.api.isDraft())
+    await save(needsPlace ? 'saveAs' : 'save')
     return
   }
   if (!(await settleChanges())) return
@@ -95,5 +116,9 @@ export const startCommands = (): void => {
   })
   useStore.subscribe((state, previous) => {
     if (isDirty(state) !== isDirty(previous)) void window.api.setDirty(isDirty(state))
+    if (isDirty(state) && state.revision !== previous.revision) {
+      window.clearTimeout(autosaveTimer)
+      autosaveTimer = window.setTimeout(() => void save(), AUTOSAVE_DELAY)
+    }
   })
 }

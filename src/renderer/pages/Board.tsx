@@ -1,4 +1,5 @@
 import HomeOutlined from '@mui/icons-material/HomeOutlined'
+import Alert from '@mui/material/Alert'
 import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
 import {
@@ -34,6 +35,7 @@ export default function Board() {
       addArrow: state.addArrow,
     })),
   )
+  const hasSaveFailed = useStore((state) => state.hasSaveFailed)
   const { screenToFlowPosition, fitView } = useReactFlow()
 
   useClipboard()
@@ -87,6 +89,16 @@ export default function Board() {
       <NewCardOutline />
       <Background gap={GRID_GAP} />
       <Controls showInteractive={false} />
+      {hasSaveFailed && (
+        <Panel position="top-center">
+          <Alert
+            severity="error"
+            action={<Button onClick={() => void runCommand('save-as')}>Save As…</Button>}
+          >
+            Your latest changes aren’t saved
+          </Alert>
+        </Panel>
+      )}
       <Panel position="top-left">
         <Button startIcon={<HomeOutlined />} onClick={() => void runCommand('home')}>
           Home

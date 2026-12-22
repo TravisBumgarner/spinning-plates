@@ -26,6 +26,11 @@ export default function Home() {
     await refresh()
   }
 
+  const trash = async (path: string) => {
+    await window.api.moveToTrash(path)
+    await refresh()
+  }
+
   return (
     <Box component="main" sx={{ height: '100%', overflow: 'auto', p: 4 }}>
       <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 3 }}>
@@ -38,7 +43,7 @@ export default function Home() {
         </Button>
       </Stack>
       {recents?.length === 0 && (
-        <Typography color="textSecondary">Boards you save or open will show up here.</Typography>
+        <Typography color="textSecondary">Your boards will show up here.</Typography>
       )}
       <Box
         component="ul"
@@ -52,7 +57,12 @@ export default function Home() {
         }}
       >
         {recents?.map((recent) => (
-          <BoardTile key={recent.path} recent={recent} onForget={() => void forget(recent.path)} />
+          <BoardTile
+            key={recent.path}
+            recent={recent}
+            onForget={() => void forget(recent.path)}
+            onTrash={() => void trash(recent.path)}
+          />
         ))}
       </Box>
     </Box>

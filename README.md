@@ -1,6 +1,6 @@
 # Spinning Plates
 
-An infinite canvas for work that depends on other work. Each board is a `.plates` file you keep wherever you like.
+An infinite canvas for work that depends on other work. Each board is a `.plates` file you keep wherever you like. Boards save themselves as you work, and a new one stays a draft on the home page until you press Cmd+S and pick a place for it.
 
 ## Run it
 
