@@ -13,6 +13,8 @@ const subscribe =
 
 const api: Api = {
   onCommand: subscribe('command'),
+  onOpenRequest: subscribe('open-request'),
+  takeOpenRequest: () => ipcRenderer.invoke('take-open-request'),
   open: (path) => ipcRenderer.invoke('open', path),
   save: (board) => ipcRenderer.invoke('save', board),
   saveAs: (board) => ipcRenderer.invoke('save-as', board),

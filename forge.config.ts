@@ -4,6 +4,8 @@ import { PublisherGithub } from '@electron-forge/publisher-github'
 import type { ForgeConfig } from '@electron-forge/shared-types'
 import { z } from 'zod'
 
+const BOARD_TYPE = 'com.travisbumgarner.spinning-plates.board'
+
 // Signing and notarizing take minutes, so local builds skip both.
 const signing =
   process.env.SHOULD_APPLE_SIGN === '1'
@@ -21,6 +23,25 @@ const config: ForgeConfig = {
   packagerConfig: {
     asar: true,
     icon: 'public/icons/icon',
+    // Makes Finder open .plates files with this app.
+    extendInfo: {
+      UTExportedTypeDeclarations: [
+        {
+          UTTypeIdentifier: BOARD_TYPE,
+          UTTypeDescription: 'Spinning Plates board',
+          UTTypeConformsTo: ['public.json'],
+          UTTypeTagSpecification: { 'public.filename-extension': ['plates'] },
+        },
+      ],
+      CFBundleDocumentTypes: [
+        {
+          CFBundleTypeName: 'Spinning Plates board',
+          CFBundleTypeRole: 'Editor',
+          LSHandlerRank: 'Owner',
+          LSItemContentTypes: [BOARD_TYPE],
+        },
+      ],
+    },
     ...(signing && {
       osxSign: {
         identity: signing.APPLE_IDENTITY,

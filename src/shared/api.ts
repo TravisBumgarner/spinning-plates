@@ -2,8 +2,8 @@ import type { Board } from './board'
 import type { ThemePreference } from './themes'
 
 export type FileCommand = 'home' | 'new' | 'open' | 'save' | 'save-as' | 'close'
-export type EditCommand = 'undo' | 'redo' | 'duplicate' | 'select-all'
-export type ViewCommand = 'zoom-in' | 'zoom-out' | 'zoom-reset' | 'zoom-fit'
+export type EditCommand = 'undo' | 'redo' | 'duplicate' | 'select-all' | 'group'
+export type ViewCommand = 'zoom-in' | 'zoom-out' | 'zoom-reset' | 'zoom-fit' | 'find'
 export type Command = FileCommand | EditCommand | ViewCommand
 
 export type RecentBoard = {
@@ -18,6 +18,10 @@ export type RecentBoard = {
 }
 
 export type Api = {
+  /** A board opened from Finder. */
+  onOpenRequest: (handler: (path: string) => void) => () => void
+  /** The board that was double-clicked to start the app, if any. */
+  takeOpenRequest: () => Promise<string | null>
   onCommand: (handler: (command: Command) => void) => () => void
   /** Null when the picker was canceled or the file could not be read. */
   open: (path?: string) => Promise<Board | null>

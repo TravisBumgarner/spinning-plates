@@ -7,15 +7,31 @@ import {
 } from '@xyflow/react'
 import { create } from 'zustand'
 import { devtools } from 'zustand/middleware'
-import { type Board, type BoardCard, type CardData, EMPTY_CARD } from '@/shared/board'
-import { CARD_HEIGHT, CARD_WIDTH } from './styles/styleConsts'
+import {
+  type Arrow,
+  type ArrowKind,
+  type Board,
+  type BoardCard,
+  type BoardGroup,
+  type BoardText,
+  type CardData,
+  EMPTY_CARD,
+} from '@/shared/board'
+import type { Show } from './filter'
+import { CARD_HEIGHT, CARD_WIDTH, GRID_GAP } from './styles/styleConsts'
 
 export type CardNode = Node<CardData, 'card'>
-type Cards = Pick<Board, 'cards' | 'arrows'>
+export type TextNode = Node<Pick<BoardText, 'text' | 'size'>, 'text'>
+export type GroupNode = Node<Pick<BoardGroup, 'title'>, 'cardGroup'>
+export type BoardNode = CardNode | TextNode | GroupNode
 type Point = { x: number; y: number }
 
+export const isCard = (node: BoardNode): node is CardNode => node.type === 'card'
+const isText = (node: BoardNode): node is TextNode => node.type === 'text'
+const isGroup = (node: BoardNode): node is GroupNode => node.type === 'cardGroup'
+
 type Snapshot = {
-  nodes: CardNode[]
+  nodes: BoardNode[]
   edges: Edge[]
   /** Unique per edit and restored by undo, so undoing back to the saved board counts as saved. */
   revision: number
@@ -31,16 +47,27 @@ type State = Snapshot & {
   loads: number
   /** The card whose title should take focus next. */
   editingId: string | null
+  /** What moves along with the groups being dragged. */
+  carried: Set<string>
+  query: string
+  show: Show
   screen: 'home' | 'board'
   hasSaveFailed: boolean
-  onNodesChange: (changes: NodeChangeset<CardNode>) => void
+  onNodesChange: (changes: NodeChangeset<BoardNode>) => void
   onEdgesChange: (changes: EdgeChangeset) => void
   /** `after` and `before` name a card to connect the new one to. */
   addCard: (position: Point, options?: { title?: string; after?: string; before?: string }) => void
   updateCard: (id: string, data: Partial<CardNode['data']>, stepKey?: string) => void
+  addText: (position: Point, size: BoardText['size']) => void
+  updateText: (id: string, text: string) => void
+  /** Frames the selection, or an empty area at `position` when nothing is selected. */
+  addGroup: (position: Point) => void
+  updateGroup: (id: string, title: string) => void
   addArrow: (from: string, to: string) => void
+  setArrowKind: (id: string, kind: ArrowKind) => void
+  setView: (view: Partial<Pick<State, 'query' | 'show'>>) => void
   /** Adds copies with new ids, moved by `offset`, and selects them. */
-  insert: (cards: Cards, offset: Point) => void
+  insert: (items: Board, offset: Point) => void
   deleteSelected: () => void
   selectAll: (selected: boolean) => void
   setEditing: (id: string | null) => void
@@ -56,6 +83,9 @@ type State = Snapshot & {
 const HISTORY_LIMIT = 200
 
 let lastRevision = 0
+
+/** Room above grouped cards for the group's name. */
+const GROUP_HEADER = 64
 
 const snapshot = ({ nodes, edges, revision }: State): Snapshot => ({ nodes, edges, revision })
 
@@ -82,12 +112,63 @@ const makeNode = ({ id, x, y, ...data }: BoardCard): CardNode => ({
   data,
 })
 
-const makeEdge = ({ id, from, to }: Board['arrows'][number]): Edge => ({
+const makeText = ({ id, x, y, ...data }: BoardText): TextNode => ({
+  id,
+  type: 'text',
+  position: { x, y },
+  data,
+})
+
+const makeGroup = ({ id, x, y, width, height, title }: BoardGroup): GroupNode => ({
+  id,
+  type: 'cardGroup',
+  position: { x, y },
+  width,
+  height,
+  // Behind lines and cards, even with the 1000 React Flow adds to whatever is selected.
+  zIndex: -1001,
+  data: { title },
+})
+
+const makeNodes = ({ cards, texts, groups }: Board): BoardNode[] => [
+  ...groups.map(makeGroup),
+  ...cards.map(makeNode),
+  ...texts.map(makeText),
+]
+
+const makeEdge = ({ id, from, to, kind }: Arrow): Edge => ({
   id,
   source: from,
   target: to,
-  markerEnd: { type: MarkerType.ArrowClosed, width: 20, height: 20 },
+  ...(kind === 'related'
+    ? { type: 'related' }
+    : { markerEnd: { type: MarkerType.ArrowClosed, width: 20, height: 20 } }),
 })
+
+const newArrow = (from: string, to: string): Edge =>
+  makeEdge({ id: crypto.randomUUID(), from, to, kind: 'before' })
+
+const boxOf = ({ position, width, height, measured }: BoardNode) => ({
+  left: position.x,
+  top: position.y,
+  right: position.x + (width ?? measured?.width ?? CARD_WIDTH),
+  bottom: position.y + (height ?? measured?.height ?? CARD_HEIGHT),
+})
+
+/** Everything that sits wholly inside any of these groups. */
+const inside = (nodes: BoardNode[], groupIds: Set<string>): Set<string> => {
+  const frames = nodes.filter(({ id }) => groupIds.has(id)).map(boxOf)
+  const isInside = (node: BoardNode) => {
+    const box = boxOf(node)
+    return frames.some(
+      ({ left, top, right, bottom }) =>
+        box.left >= left && box.top >= top && box.right <= right && box.bottom <= bottom,
+    )
+  }
+  return new Set(
+    nodes.filter((node) => !groupIds.has(node.id) && isInside(node)).map(({ id }) => id),
+  )
+}
 
 const withSelection = <T extends { selected?: boolean }>(items: T[], selected: boolean): T[] =>
   items.map((item) => (Boolean(item.selected) === selected ? item : { ...item, selected }))
@@ -104,23 +185,57 @@ export const useStore = create<State>()(
       stepKey: null,
       loads: 0,
       editingId: null,
+      carried: new Set(),
+      query: '',
+      show: 'all',
       screen: 'home',
       hasSaveFailed: false,
       onNodesChange: (changes) =>
         set((state) => {
-          const nodes = changes.applyTo(state.nodes)
           const moves = changes.getByType('position')
-          const before = new Map(state.nodes.map((node) => [node.id, node.position]))
-          const hasMoved = nodes.some(({ id, position }) => {
-            const old = before.get(id)
-            return old && (old.x !== position.x || old.y !== position.y)
-          })
+          const sizes = changes.getByType('dimensions')
           const isDragging = moves.some((move) => move.dragging)
+          const isResizing = sizes.some((size) => size.resizing)
+          const before = new Map(state.nodes.map((node) => [node.id, node.position]))
+          let nodes = changes.applyTo(state.nodes)
+
+          // Resizing from the top or left moves a group too, but not what is inside it.
+          const isMovingGroups = moves.length > 0 && !isResizing
+          let { carried } = state
+          if (isMovingGroups) {
+            const movedIds = new Set(moves.map(({ id }) => id))
+            const groups = nodes.filter((node) => isGroup(node) && movedIds.has(node.id))
+            // Kept from the first step of a drag, so a group does not sweep up cards on its way.
+            if (state.stepKey !== 'drag') {
+              carried = inside(state.nodes, new Set(groups.map(({ id }) => id)))
+            }
+            const [group] = groups
+            const old = group && before.get(group.id)
+            if (old) {
+              const shift = { x: group.position.x - old.x, y: group.position.y - old.y }
+              nodes = nodes.map((node) =>
+                carried.has(node.id) && !movedIds.has(node.id)
+                  ? {
+                      ...node,
+                      position: { x: node.position.x + shift.x, y: node.position.y + shift.y },
+                    }
+                  : node,
+              )
+            }
+          }
+          const hasMoved =
+            isResizing ||
+            nodes.some(({ id, position }) => {
+              const old = before.get(id)
+              return old && (old.x !== position.x || old.y !== position.y)
+            })
           // Selecting and measuring arrive here too, but neither is an edit.
-          const next = hasMoved ? commit(state, { nodes }, isDragging ? 'drag' : null) : { nodes }
-          return moves.length > 0 && !isDragging && state.stepKey === 'drag'
-            ? { ...next, past: state.past, stepKey: null }
-            : next
+          const stepKey = isDragging ? 'drag' : isResizing ? 'resize' : null
+          const next = hasMoved ? commit(state, { nodes }, stepKey) : { nodes }
+          const isLastStep =
+            (moves.length > 0 && !isDragging && state.stepKey === 'drag') ||
+            sizes.some((size) => size.resizing === false)
+          return isLastStep ? { ...next, past: state.past, stepKey: null } : { ...next, carried }
         }),
       onEdgesChange: (changes) => set((state) => ({ edges: changes.applyTo(state.edges) })),
       addCard: ({ x, y }, { title = '', after, before } = {}) =>
@@ -128,8 +243,8 @@ export const useStore = create<State>()(
           const id = crypto.randomUUID()
           const node = { ...makeNode({ ...EMPTY_CARD, id, title, x, y }), selected: true }
           const edges = [...state.edges]
-          if (after) edges.push(makeEdge({ id: crypto.randomUUID(), from: after, to: id }))
-          if (before) edges.push(makeEdge({ id: crypto.randomUUID(), from: id, to: before }))
+          if (after) edges.push(newArrow(after, id))
+          if (before) edges.push(newArrow(id, before))
           return {
             ...commit(state, { nodes: [...withSelection(state.nodes, false), node], edges }),
             editingId: title ? null : id,
@@ -141,33 +256,103 @@ export const useStore = create<State>()(
             state,
             {
               nodes: state.nodes.map((node) =>
-                node.id === id ? { ...node, data: { ...node.data, ...data } } : node,
+                node.id === id && isCard(node)
+                  ? { ...node, data: { ...node.data, ...data } }
+                  : node,
               ),
             },
             stepKey,
           ),
         ),
       addArrow: (from, to) =>
+        set((state) => commit(state, { edges: [...state.edges, newArrow(from, to)] })),
+      setArrowKind: (id, kind) =>
         set((state) =>
           commit(state, {
-            edges: [...state.edges, makeEdge({ id: crypto.randomUUID(), from, to })],
+            edges: state.edges.map((edge) =>
+              edge.id === id
+                ? { ...makeEdge({ id, from: edge.source, to: edge.target, kind }), selected: true }
+                : edge,
+            ),
           }),
         ),
-      insert: ({ cards, arrows }, offset) =>
+      addText: ({ x, y }, size) =>
         set((state) => {
-          const ids = new Map(cards.map(({ id }) => [id, crypto.randomUUID() as string]))
-          const newNodes = cards.map((card) =>
-            makeNode({
-              ...card,
-              id: ids.get(card.id) as string,
-              x: card.x + offset.x,
-              y: card.y + offset.y,
+          const id = crypto.randomUUID()
+          const node = { ...makeText({ id, text: '', size, x, y }), selected: true }
+          return {
+            ...commit(state, { nodes: [...withSelection(state.nodes, false), node] }),
+            editingId: id,
+          }
+        }),
+      updateText: (id, text) =>
+        set((state) =>
+          commit(
+            state,
+            {
+              nodes: state.nodes.map((node) =>
+                node.id === id && isText(node) ? { ...node, data: { ...node.data, text } } : node,
+              ),
+            },
+            `text:${id}`,
+          ),
+        ),
+      addGroup: ({ x, y }) =>
+        set((state) => {
+          const boxes = state.nodes.filter((node) => node.selected).map(boxOf)
+          const frame =
+            boxes.length > 0
+              ? {
+                  x: Math.min(...boxes.map(({ left }) => left)) - GRID_GAP,
+                  y: Math.min(...boxes.map(({ top }) => top)) - GROUP_HEADER,
+                  right: Math.max(...boxes.map(({ right }) => right)) + GRID_GAP,
+                  bottom: Math.max(...boxes.map(({ bottom }) => bottom)) + GRID_GAP,
+                }
+              : { x, y, right: x + CARD_WIDTH * 2, bottom: y + CARD_WIDTH }
+          const id = crypto.randomUUID()
+          const group = {
+            ...makeGroup({
+              id,
+              title: '',
+              x: frame.x,
+              y: frame.y,
+              width: frame.right - frame.x,
+              height: frame.bottom - frame.y,
             }),
-          )
-          const newEdges = arrows.flatMap(({ from, to }) => {
+            selected: true,
+          }
+          return {
+            // First, so it is drawn under groups it does not contain.
+            ...commit(state, { nodes: [group, ...withSelection(state.nodes, false)] }),
+            editingId: id,
+          }
+        }),
+      updateGroup: (id, title) =>
+        set((state) =>
+          commit(
+            state,
+            {
+              nodes: state.nodes.map((node) =>
+                node.id === id && isGroup(node) ? { ...node, data: { title } } : node,
+              ),
+            },
+            `group:${id}`,
+          ),
+        ),
+      setView: (view) => set(view),
+      insert: (items, offset) =>
+        set((state) => {
+          const originals = makeNodes(items)
+          const ids = new Map(originals.map(({ id }) => [id, crypto.randomUUID() as string]))
+          const newNodes = originals.map((node) => ({
+            ...node,
+            id: ids.get(node.id) as string,
+            position: { x: node.position.x + offset.x, y: node.position.y + offset.y },
+          }))
+          const newEdges = items.arrows.flatMap(({ from, to, kind }) => {
             const [newFrom, newTo] = [ids.get(from), ids.get(to)]
             return newFrom && newTo
-              ? [makeEdge({ id: crypto.randomUUID(), from: newFrom, to: newTo })]
+              ? [makeEdge({ id: crypto.randomUUID(), from: newFrom, to: newTo, kind })]
               : []
           })
           return commit(state, {
@@ -214,7 +399,7 @@ export const useStore = create<State>()(
         lastRevision += 1
         const revision = lastRevision
         set((state) => ({
-          nodes: board?.cards.map(makeNode) ?? [],
+          nodes: board ? makeNodes(board) : [],
           edges: board?.arrows.map(makeEdge) ?? [],
           revision,
           savedRevision: revision,
@@ -223,6 +408,9 @@ export const useStore = create<State>()(
           stepKey: null,
           loads: state.loads + 1,
           editingId: null,
+          carried: new Set(),
+          query: '',
+          show: 'all',
           hasSaveFailed: false,
           screen: board ? 'board' : 'home',
         }))
@@ -238,30 +426,49 @@ export const isDirty = ({ revision, savedRevision }: State): boolean => revision
 
 export const toBoard = ({ nodes, edges }: Pick<State, 'nodes' | 'edges'>): Board => ({
   version: 1,
-  cards: nodes.map(({ id, data, position }) => ({ id, ...data, x: position.x, y: position.y })),
-  arrows: edges.map(({ id, source, target }) => ({ id, from: source, to: target })),
+  cards: nodes.filter(isCard).map(({ id, data, position }) => ({ id, ...data, ...position })),
+  arrows: edges.map(({ id, source, target, type }) => ({
+    id,
+    from: source,
+    to: target,
+    kind: type === 'related' ? 'related' : 'before',
+  })),
+  texts: nodes.filter(isText).map(({ id, data, position }) => ({ id, ...data, ...position })),
+  groups: nodes.filter(isGroup).map((node) => {
+    const { left, top, right, bottom } = boxOf(node)
+    const [width, height] = [right - left, bottom - top]
+    return { id: node.id, title: node.data.title, x: left, y: top, width, height }
+  }),
 })
 
-/** The selected cards and the arrows running between them. */
-export const selectedCards = ({ nodes, edges }: State): Cards => {
-  const picked = nodes.filter((node) => node.selected)
-  const ids = new Set(picked.map((node) => node.id))
+/** What is selected, what sits in selected groups, and the arrows running between them. */
+export const selection = ({ nodes, edges }: State): Board => {
+  const selected = nodes.filter((node) => node.selected)
+  const groupIds = new Set(selected.filter(isGroup).map(({ id }) => id))
+  const ids = new Set([...selected.map(({ id }) => id), ...inside(nodes, groupIds)])
+  const picked = nodes.filter(({ id }) => ids.has(id))
   return toBoard({
     nodes: picked,
     edges: edges.filter((edge) => ids.has(edge.source) && ids.has(edge.target)),
   })
 }
 
+export const hasItems = ({ cards, texts, groups }: Board): boolean =>
+  cards.length + texts.length + groups.length > 0
+
 /** The card under a point, if any. */
-export const cardAt = (nodes: CardNode[], { x, y }: Point): CardNode | undefined =>
-  nodes.findLast(({ position, measured }) => {
+export const cardAt = (nodes: BoardNode[], { x, y }: Point): CardNode | undefined =>
+  nodes.filter(isCard).findLast(({ position, measured }) => {
     const { width = CARD_WIDTH, height = CARD_HEIGHT } = measured ?? {}
     return x >= position.x && x <= position.x + width && y >= position.y && y <= position.y + height
   })
 
 /** Arrows mean "happens before", so a duplicate says nothing and a loop is impossible. */
 export const canConnect = (edges: Edge[], from: string, to: string): boolean => {
-  if (edges.some((edge) => edge.source === from && edge.target === to)) return false
+  const joins = ({ source, target }: Edge) =>
+    (source === from && target === to) || (source === to && target === from)
+  if (from === to || edges.some(joins)) return false
+  const ordered = edges.filter((edge) => edge.type !== 'related')
   const seen = new Set<string>()
   const queue = [to]
   while (queue.length > 0) {
@@ -269,7 +476,7 @@ export const canConnect = (edges: Edge[], from: string, to: string): boolean => 
     if (id === from) return false
     if (seen.has(id)) continue
     seen.add(id)
-    for (const edge of edges) if (edge.source === id) queue.push(edge.target)
+    for (const edge of ordered) if (edge.source === id) queue.push(edge.target)
   }
   return true
 }

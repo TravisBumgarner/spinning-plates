@@ -68,6 +68,7 @@ const globalStyles = ({ app }: Theme) => ({
     '--xy-controls-button-border-color': app.grid,
     '--xy-controls-button-color': app.text,
     '--xy-controls-button-color-hover': app.text,
+    '--xy-resize-background-color': app.focus,
     '--xy-attribution-background-color': 'transparent',
   },
 })

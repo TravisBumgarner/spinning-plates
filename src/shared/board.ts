@@ -38,20 +38,54 @@ const cardSchema = z.object({
   sessions: z.array(sessionSchema).default([]),
 })
 
+/** Words straight on the board. */
+const textSchema = z.object({
+  id: z.string(),
+  text: z.string(),
+  size: z.enum(['heading', 'note']),
+  x: z.number(),
+  y: z.number(),
+})
+
+/** A named frame. It holds whatever sits inside it, so cards do not record their group. */
+const groupSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  x: z.number(),
+  y: z.number(),
+  width: z.number().positive(),
+  height: z.number().positive(),
+})
+
+const arrowSchema = z.object({
+  id: z.string(),
+  from: z.string(),
+  to: z.string(),
+  /** `before`: `from` must happen first. `related`: a plain line with no order. */
+  kind: z.enum(['before', 'related']).default('before'),
+})
+
 export const boardSchema = z.object({
   version: z.literal(1),
   cards: z.array(cardSchema),
-  /** `from` must happen before `to`. */
-  arrows: z.array(z.object({ id: z.string(), from: z.string(), to: z.string() })),
+  arrows: z.array(arrowSchema),
+  texts: z.array(textSchema).default([]),
+  groups: z.array(groupSchema).default([]),
 })
 
 export type Status = (typeof STATUSES)[number]
 export type Board = z.infer<typeof boardSchema>
 export type BoardCard = Board['cards'][number]
 export type CardData = Omit<BoardCard, 'id' | 'x' | 'y'>
+export type BoardText = Board['texts'][number]
+export type BoardGroup = Board['groups'][number]
+export type Arrow = Board['arrows'][number]
+export type ArrowKind = Arrow['kind']
 export type Link = BoardCard['links'][number]
 export type Ask = BoardCard['asks'][number]
 export type Session = BoardCard['sessions'][number]
+
+export const EMPTY_BOARD: Board = { version: 1, cards: [], arrows: [], texts: [], groups: [] }
 
 export const EMPTY_CARD: CardData = {
   title: '',

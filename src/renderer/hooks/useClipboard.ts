@@ -4,15 +4,14 @@ import { boardSchema } from '@/shared/board'
 import { isTyping } from '../focus'
 import { findUrls, makeLinks } from '../links'
 import { log } from '../log'
-import { selectedCards, useStore } from '../store'
+import { hasItems, isCard, selection, useStore } from '../store'
 import { CARD_WIDTH, GRID_GAP } from '../styles/styleConsts'
 
 const CARDS_TYPE = 'application/x-spinning-plates'
-const cardsSchema = boardSchema.pick({ cards: true, arrows: true })
 
 const parseCards = (json: string) => {
   try {
-    return cardsSchema.parse(JSON.parse(json))
+    return boardSchema.parse(JSON.parse(json))
   } catch (error) {
     log.error(error, { action: 'paste' })
     return null
@@ -27,11 +26,16 @@ export const useClipboard = (): void => {
     let pasteCount = 0
 
     const onCopy = (event: ClipboardEvent) => {
-      const picked = selectedCards(useStore.getState())
-      if (isTyping() || picked.cards.length === 0) return
+      const picked = selection(useStore.getState())
+      if (isTyping() || !hasItems(picked)) return
       event.preventDefault()
       event.clipboardData?.setData(CARDS_TYPE, JSON.stringify(picked))
-      event.clipboardData?.setData('text/plain', picked.cards.map(({ title }) => title).join('\n'))
+      const words = [
+        ...picked.groups.map(({ title }) => title),
+        ...picked.cards.map(({ title }) => title),
+        ...picked.texts.map(({ text }) => text),
+      ]
+      event.clipboardData?.setData('text/plain', words.join('\n'))
       pasteCount = 0
       if (event.type === 'cut') useStore.getState().deleteSelected()
     }
@@ -47,7 +51,7 @@ export const useClipboard = (): void => {
       const json = event.clipboardData.getData(CARDS_TYPE)
       if (!json) {
         const text = event.clipboardData.getData('text/plain').trim()
-        const picked = nodes.filter((node) => node.selected)
+        const picked = nodes.filter(isCard).filter((node) => node.selected)
         const urls = findUrls(text)
         if (picked.length === 1 && urls.length === 1 && urls[0] === text) {
           const [{ id, data }] = picked
@@ -59,17 +63,18 @@ export const useClipboard = (): void => {
       }
 
       const pasted = parseCards(json)
-      if (!pasted || pasted.cards.length === 0) return
+      if (!pasted || !hasItems(pasted)) return
       pasteCount += 1
       const step = pasteCount * GRID_GAP
-      const isInView = pasted.cards.some(
+      const items = [...pasted.cards, ...pasted.texts, ...pasted.groups]
+      const isInView = items.some(
         ({ x, y }) =>
           x > topLeft.x - CARD_WIDTH && x < bottomRight.x && y > topLeft.y && y < bottomRight.y,
       )
-      const left = Math.min(...pasted.cards.map(({ x }) => x))
-      const right = Math.max(...pasted.cards.map(({ x }) => x)) + CARD_WIDTH
-      const top = Math.min(...pasted.cards.map(({ y }) => y))
-      const bottom = Math.max(...pasted.cards.map(({ y }) => y))
+      const left = Math.min(...items.map(({ x }) => x))
+      const right = Math.max(...items.map(({ x }) => x)) + CARD_WIDTH
+      const top = Math.min(...items.map(({ y }) => y))
+      const bottom = Math.max(...items.map(({ y }) => y))
       insert(
         pasted,
         isInView

@@ -12,7 +12,7 @@ import Typography from '@mui/material/Typography'
 import { type ReactNode, useState } from 'react'
 import type { Ask, CardData, Link, Session } from '@/shared/board'
 import { findUrls, makeLinks, nameOfUrl } from '../links'
-import { type CardNode, useStore } from '../store'
+import { type CardNode, isCard, useStore } from '../store'
 import { DETAILS_WIDTH, FONT_SIZES, RADIUS, SPACING } from '../styles/styleConsts'
 import AddField from './AddField'
 import TextBox from './TextBox'
@@ -84,11 +84,22 @@ const without = <T extends { id: string }>(items: T[], id: string): T[] =>
 const withChange = <T extends { id: string }>(items: T[], id: string, change: Partial<T>): T[] =>
   items.map((item) => (item.id === id ? { ...item, ...change } : item))
 
-export default function CardDetails({ card }: { card: CardNode }) {
+type Props = { card: CardNode; blockers: string[] }
+
+export default function CardDetails({ card, blockers }: Props) {
   const { id, data } = card
   const updateCard = useStore((state) => state.updateCard)
   const owners = useStore((state) =>
-    [...new Set(state.nodes.map((node) => node.data.owner).filter(Boolean))].sort().join('\n'),
+    [
+      ...new Set(
+        state.nodes
+          .filter(isCard)
+          .map((node) => node.data.owner)
+          .filter(Boolean),
+      ),
+    ]
+      .sort()
+      .join('\n'),
   )
   /** `step` groups typing in one field into one undo. */
   const update = (change: Partial<CardData>, step?: string) =>
@@ -117,7 +128,10 @@ export default function CardDetails({ card }: { card: CardNode }) {
     const sessionId = text.match(/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/i)?.[0].toLowerCase()
     if (!sessionId) return false
     void window.api.findSessionFolder(sessionId).then((folder) => {
-      const current = useStore.getState().nodes.find((node) => node.id === id)
+      const current = useStore
+        .getState()
+        .nodes.filter(isCard)
+        .find((node) => node.id === id)
       if (!current) return
       const session = { id: crypto.randomUUID(), sessionId, folder }
       update({ sessions: [...current.data.sessions, session] })
@@ -144,6 +158,15 @@ export default function CardDetails({ card }: { card: CardNode }) {
       }}
     >
       <Stack spacing={2.5}>
+        {blockers.length > 0 && (
+          <Section title="Blocked by">
+            <Box component="ul" sx={{ m: 0, pl: 2.5 }}>
+              {[...new Set(blockers)].map((blocker) => (
+                <li key={blocker}>{blocker}</li>
+              ))}
+            </Box>
+          </Section>
+        )}
         <Section title="Owner">
           <Field
             label="Owner"

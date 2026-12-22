@@ -2,7 +2,9 @@ import MenuItem from '@mui/material/MenuItem'
 import Select from '@mui/material/Select'
 import { styled } from '@mui/material/styles'
 import { Handle, type NodeProps, Position } from '@xyflow/react'
+import { useContext } from 'react'
 import { STATUSES, type Status } from '@/shared/board'
+import { BoardContext } from '../boardContext'
 import { nameOfUrl } from '../links'
 import { type CardNode, useStore } from '../store'
 import { CARD_WIDTH, FONT_SIZES, RADIUS, SPACING, STRIPE_WIDTH } from '../styles/styleConsts'
@@ -23,6 +25,7 @@ const Root = styled('div', { shouldForwardProp: (prop) => prop !== 'status' })<{
       outline: `2px solid ${theme.app.focus}`,
       outlineOffset: 2,
     },
+    '&[data-faded="true"]': { opacity: 0.25 },
     '.react-flow__handle': { width: 12, height: 12, borderWidth: 2 },
   }),
 )
@@ -34,6 +37,18 @@ const StatusSelect = styled(Select<Status>)(({ theme, value }) => ({
   fontWeight: 600,
   '.MuiSelect-select': { paddingTop: 0, paddingBottom: 0 },
   '.MuiSelect-icon': { color: 'inherit' },
+}))
+
+const BlockedBadge = styled('span')(({ theme }) => ({
+  display: 'inline-block',
+  marginTop: SPACING.sm,
+  marginLeft: SPACING.sm,
+  padding: `1px ${SPACING.sm}px`,
+  color: theme.app.canvas,
+  background: theme.app.text,
+  borderRadius: RADIUS,
+  fontSize: FONT_SIZES.small,
+  fontWeight: 600,
 }))
 
 const Row = styled('div')({
@@ -48,10 +63,15 @@ const Row = styled('div')({
 
 export default function Card({ id, data, selected }: NodeProps<CardNode>) {
   const updateCard = useStore((state) => state.updateCard)
+  const { blocked, matches } = useContext(BoardContext)
   const openAsks = data.asks.filter((ask) => !ask.hasReplied)
 
   return (
-    <Root status={data.status} data-selected={selected}>
+    <Root
+      status={data.status}
+      data-selected={selected}
+      data-faded={matches !== null && !matches.has(id)}
+    >
       <Handle type="target" position={Position.Top} />
       <CardTitle id={id} title={data.title} />
       {data.owner && <Row>{data.owner}</Row>}
@@ -71,6 +91,7 @@ export default function Card({ id, data, selected }: NodeProps<CardNode>) {
           </MenuItem>
         ))}
       </StatusSelect>
+      {blocked.has(id) && <BlockedBadge>Blocked</BlockedBadge>}
       {openAsks.length > 0 && (
         <Row>Waiting on {openAsks.map((ask) => ask.person || 'someone').join(', ')}</Row>
       )}

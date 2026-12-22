@@ -68,8 +68,12 @@ export default function TextBox({ value, onChange, ref, ...field }: Props) {
 
   useLayoutEffect(() => {
     latest.current = onChange
-    if (element.current && element.current.value !== value) element.current.value = value
   })
+  // Only when the value changes: a card can render again before its new text reaches it, and
+  // writing the old text back would clear the undo history.
+  useLayoutEffect(() => {
+    if (element.current && element.current.value !== value) element.current.value = value
+  }, [value])
 
   const setElement = useCallback(
     (next: Element | null) => {

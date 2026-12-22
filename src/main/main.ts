@@ -77,11 +77,17 @@ const describeRecent = async (target: string): Promise<RecentBoard> => {
   }
 }
 
-/** The page may only name files already on the home screen. */
+/** A board double-clicked in Finder. */
+let requestedPath: string | null = null
+
+/** The page may only name files on the home screen or picked in Finder. */
 const parseRecent = (target: unknown): string =>
   z
     .string()
-    .refine((value) => getRecents().includes(value), 'Not a recent board')
+    .refine(
+      (value) => value === requestedPath || getRecents().includes(value),
+      'Not a recent board',
+    )
     .parse(target)
 
 const send = (command: Command) => mainWindow?.webContents.send('command', command)
@@ -108,6 +114,8 @@ ipcMain.handle('open', async (_event, requested: unknown) => {
     return null
   }
 })
+
+ipcMain.handle('take-open-request', () => requestedPath)
 
 ipcMain.handle('save', async (_event, input: unknown) => {
   try {
@@ -324,6 +332,9 @@ Menu.setApplicationMenu(
         command('Duplicate', 'CmdOrCtrl+D', 'duplicate'),
         { type: 'separator' },
         editCommand('Select All', 'CmdOrCtrl+A', 'select-all', 'selectAll:'),
+        command('Group Selection', 'CmdOrCtrl+G', 'group'),
+        { type: 'separator' },
+        command('Find…', 'CmdOrCtrl+F', 'find'),
       ],
     },
     {
@@ -356,6 +367,13 @@ Menu.setApplicationMenu(
     { role: 'windowMenu' },
   ]),
 )
+
+// Fires before the window exists when the double-click is what started the app.
+app.on('open-file', (event, target) => {
+  event.preventDefault()
+  requestedPath = target
+  mainWindow?.webContents.send('open-request', target)
+})
 
 void app.whenReady().then(createWindow)
 app.on('window-all-closed', () => app.quit())

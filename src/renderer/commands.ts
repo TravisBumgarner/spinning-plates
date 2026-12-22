@@ -1,7 +1,8 @@
 import type { EditCommand, FileCommand } from '@/shared/api'
+import { EMPTY_BOARD } from '@/shared/board'
 import { isTyping } from './focus'
 import { log } from './log'
-import { isDirty, selectedCards, toBoard, useStore } from './store'
+import { hasItems, isDirty, selection, toBoard, useStore } from './store'
 import { GRID_GAP } from './styles/styleConsts'
 
 const AUTOSAVE_DELAY = 800
@@ -53,7 +54,7 @@ const run = async (command: FileCommand, path?: string): Promise<void> => {
     useStore.getState().load(null)
   } else if (command === 'new') {
     await window.api.startNew()
-    useStore.getState().load({ version: 1, cards: [], arrows: [] })
+    useStore.getState().load(EMPTY_BOARD)
   } else {
     const board = await window.api.open(path)
     if (board) useStore.getState().load(board)
@@ -76,7 +77,7 @@ export const runCommand = async (command: FileCommand, path?: string): Promise<v
 }
 
 const runEdit = (command: EditCommand): void => {
-  const { undo, redo, selectAll, insert } = useStore.getState()
+  const { nodes, undo, redo, selectAll, insert, addGroup } = useStore.getState()
   if (isTyping()) {
     // The browser keeps its own history for each text field.
     if (command === 'undo' || command === 'redo') document.execCommand(command)
@@ -86,9 +87,10 @@ const runEdit = (command: EditCommand): void => {
   if (command === 'undo') undo()
   if (command === 'redo') redo()
   if (command === 'select-all') selectAll(true)
+  if (command === 'group' && nodes.some((node) => node.selected)) addGroup({ x: 0, y: 0 })
   if (command === 'duplicate') {
-    const picked = selectedCards(useStore.getState())
-    if (picked.cards.length > 0) insert(picked, { x: GRID_GAP, y: GRID_GAP })
+    const picked = selection(useStore.getState())
+    if (hasItems(picked)) insert(picked, { x: GRID_GAP, y: GRID_GAP })
   }
 }
 
@@ -97,12 +99,17 @@ export const startCommands = (): void => {
   // The page always starts on the home screen, but a reload leaves the last file open.
   void window.api.goHome()
   void window.api.setDirty(false)
+  void window.api.takeOpenRequest().then((path) => {
+    if (path) void runCommand('open', path)
+  })
+  window.api.onOpenRequest((path) => void runCommand('open', path))
   window.api.onCommand((command) => {
     switch (command) {
       case 'undo':
       case 'redo':
       case 'duplicate':
       case 'select-all':
+      case 'group':
         runEdit(command)
         break
       case 'home':

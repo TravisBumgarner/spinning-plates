@@ -11,6 +11,12 @@ npm run dev
 
 The dev server uses port 5183. `npm run package` makes an unsigned local build in `out/`. Errors are logged to `~/Library/Logs/Spinning Plates/`; nothing is sent anywhere.
 
+## How a board works
+
+- An arrow means the first card must happen before the second. Click a line to make it plain "related" instead.
+- A card shows **Blocked** by itself while an earlier card is unfinished or someone it asked has not replied.
+- A group moves whatever sits inside it. Deleting the group keeps the cards.
+
 ## Shortcuts
 
 In a text field, undo, copy, paste and select all act on the text. Anywhere else they act on the board.
@@ -23,6 +29,8 @@ In a text field, undo, copy, paste and select all act on the text. Anywhere else
 | Cmd+A, Esc                   | Select all, select none                                 |
 | Enter, Esc                   | Edit the selected card's title, stop editing            |
 | Delete or Backspace          | Delete the selection                                    |
+| Cmd+G                        | Group the selection                                     |
+| Cmd+F, then Enter            | Search, go to the next match                            |
 | Arrow keys                   | Nudge the selection                                     |
 | Shift+Cmd+H                  | Home                                                    |
 | Cmd+=, Cmd+-, Cmd+0, Shift+1 | Zoom in, out, actual size, fit                          |
