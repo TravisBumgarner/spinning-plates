@@ -1,4 +1,5 @@
 import Close from '@mui/icons-material/Close'
+import ContentCopy from '@mui/icons-material/ContentCopy'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Checkbox from '@mui/material/Checkbox'
@@ -8,12 +9,14 @@ import MuiLink from '@mui/material/Link'
 import Paper from '@mui/material/Paper'
 import Stack from '@mui/material/Stack'
 import { styled } from '@mui/material/styles'
+import Tooltip from '@mui/material/Tooltip'
 import Typography from '@mui/material/Typography'
 import { type ReactNode, useState } from 'react'
 import type { Ask, CardData, Link, Session } from '@/shared/board'
 import { findUrls, makeLinks, nameOfUrl } from '../links'
 import { type CardNode, isCard, useStore } from '../store'
 import { DETAILS_WIDTH, FONT_SIZES, RADIUS, SPACING } from '../styles/styleConsts'
+import { useTerminals } from '../terminals'
 import AddField from './AddField'
 import TextBox from './TextBox'
 
@@ -54,14 +57,21 @@ const resumeCommand = ({ sessionId, folder }: Session): string => {
   return folder ? `cd '${folder.replaceAll("'", `'\\''`)}' && ${resume}` : resume
 }
 
-const SessionRow = ({ session, onRemove }: { session: Session; onRemove: () => void }) => {
+type SessionRowProps = { session: Session; title: string; onRemove: () => void }
+
+const SessionRow = ({ session, title, onRemove }: SessionRowProps) => {
+  const openTerminal = useTerminals((state) => state.open)
   const [isCopied, setIsCopied] = useState(false)
   const copy = async () => {
     await navigator.clipboard.writeText(resumeCommand(session))
     setIsCopied(true)
   }
+  const open = () => {
+    const { sessionId, folder } = session
+    openTerminal({ kind: 'session', sessionId, folder }, title || sessionId.slice(0, 8))
+  }
   return (
-    <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+    <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
       <Box sx={{ flexGrow: 1, minWidth: 0 }}>
         <Typography noWrap title={session.sessionId}>
           {session.sessionId.slice(0, 8)}
@@ -70,9 +80,14 @@ const SessionRow = ({ session, onRemove }: { session: Session; onRemove: () => v
           {session.folder.split('/').at(-1) || 'Not found on this Mac'}
         </Typography>
       </Box>
-      <Button size="small" onClick={() => void copy()} sx={{ flexShrink: 0 }}>
-        {isCopied ? 'Copied' : 'Copy command'}
+      <Button size="small" disabled={!session.folder} onClick={open}>
+        Open
       </Button>
+      <Tooltip title={isCopied ? 'Copied' : 'Copy command'}>
+        <IconButton size="small" aria-label="Copy command" onClick={() => void copy()}>
+          <ContentCopy fontSize="small" />
+        </IconButton>
+      </Tooltip>
       <RemoveButton label="Remove session" onClick={onRemove} />
     </Stack>
   )
@@ -263,6 +278,7 @@ export default function CardDetails({ card, blockers }: Props) {
             <SessionRow
               key={session.id}
               session={session}
+              title={data.title}
               onRemove={() => update({ sessions: without(data.sessions, session.id) })}
             />
           ))}

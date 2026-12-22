@@ -1,4 +1,5 @@
 import type { Board } from './board'
+import type { Connection, TerminalRequest } from './connections'
 import type { ThemePreference } from './themes'
 
 export type FileCommand = 'home' | 'new' | 'open' | 'save' | 'save-as' | 'close'
@@ -16,6 +17,8 @@ export type RecentBoard = {
   /** Null when the file was moved, deleted or cannot be read. */
   board: Board | null
 }
+
+type TerminalSize = { cols: number; rows: number }
 
 export type Api = {
   /** A board opened from Finder. */
@@ -44,6 +47,13 @@ export type Api = {
   close: () => Promise<void>
   /** Empty when Claude has no record of the session on this Mac. */
   findSessionFolder: (sessionId: string) => Promise<string>
+  listConnections: () => Promise<Connection[]>
+  startTerminal: (id: string, request: TerminalRequest, size: TerminalSize) => Promise<void>
+  writeTerminal: (id: string, data: string) => Promise<void>
+  resizeTerminal: (id: string, size: TerminalSize) => Promise<void>
+  stopTerminal: (id: string) => Promise<void>
+  onTerminalData: (handler: (event: { id: string; data: string }) => void) => () => void
+  onTerminalExit: (handler: (id: string) => void) => () => void
   getThemePreference: () => Promise<ThemePreference>
   onThemePreference: (handler: (preference: ThemePreference) => void) => () => void
   logError: (message: string, context: Record<string, unknown>) => Promise<void>

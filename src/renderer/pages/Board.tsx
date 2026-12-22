@@ -17,6 +17,7 @@ import { type MouseEvent, useEffect, useMemo } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { findBlockers } from '../blocked'
 import { BoardContext } from '../boardContext'
+import { canvasBounds } from '../canvasBounds'
 import { runCommand } from '../commands'
 import ArrowMenu from '../components/ArrowMenu'
 import BoardText from '../components/BoardText'
@@ -69,7 +70,7 @@ export default function Board() {
     addCard(position, options)
     // The details panel opens for the new card and must not cover it.
     const { x: right } = flowToScreenPosition({ x: position.x + CARD_WIDTH, y: position.y })
-    const covered = right - (window.innerWidth - DETAILS_WIDTH - SPACING.md * 2)
+    const covered = right - (canvasBounds().right - DETAILS_WIDTH - SPACING.md * 2)
     if (covered <= 0) return
     const viewport = getViewport()
     void setViewport({ ...viewport, x: viewport.x - covered }, { duration: 150 })
@@ -95,8 +96,10 @@ export default function Board() {
     addVisibleCard(screenToFlowPosition({ x: event.clientX, y: event.clientY }))
   }
 
-  const middle = () =>
-    screenToFlowPosition({ x: window.innerWidth / 2 - CARD_WIDTH / 2, y: window.innerHeight / 2 })
+  const middle = () => {
+    const { left, top, width, height } = canvasBounds()
+    return screenToFlowPosition({ x: left + width / 2 - CARD_WIDTH / 2, y: top + height / 2 })
+  }
 
   const blockers = useMemo(() => findBlockers(nodes, edges), [nodes, edges])
   const matches = useMemo(() => {

@@ -1,4 +1,5 @@
 export const FONT_FAMILY = 'system-ui, sans-serif'
+export const TERMINAL_FONT = 'Menlo, monospace'
 export const FONT_SIZES = { small: 13, body: 15, heading: 20, boardHeading: 32 } as const
 
 /** Pixels. */
@@ -11,6 +12,7 @@ export const CARD_HEIGHT = 76
 export const STRIPE_WIDTH = 10
 export const TEXT_WIDTH = { heading: 800, note: 360 } as const
 export const FINDER_WIDTH = { search: 180, show: 150 } as const
+export const TERMINAL_WIDTH = 'min(640px, 50%)'
 export const DETAILS_WIDTH = 320
 export const GRID_GAP = 24
 export const TILE_WIDTH = 240

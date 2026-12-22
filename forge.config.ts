@@ -1,3 +1,5 @@
+import { cp } from 'node:fs/promises'
+import path from 'node:path'
 import { MakerZIP } from '@electron-forge/maker-zip'
 import { VitePlugin } from '@electron-forge/plugin-vite'
 import { PublisherGithub } from '@electron-forge/publisher-github'
@@ -21,7 +23,8 @@ const signing =
 
 const config: ForgeConfig = {
   packagerConfig: {
-    asar: true,
+    // A program inside the archive cannot be run, and node-pty needs to run its helper.
+    asar: { unpack: '**/node_modules/node-pty/**' },
     icon: 'public/icons/icon',
     // Makes Finder open .plates files with this app.
     extendInfo: {
@@ -53,6 +56,18 @@ const config: ForgeConfig = {
         teamId: signing.APPLE_TEAM_ID,
       },
     }),
+  },
+  hooks: {
+    // The Vite plugin ships only bundled code, and node-pty cannot be bundled.
+    packageAfterCopy: async (_config, buildPath, _version, platform, arch) => {
+      const parts = ['package.json', 'lib', path.join('prebuilds', `${platform}-${arch}`)]
+      const [from, to] = [__dirname, buildPath].map((root) =>
+        path.join(root, 'node_modules', 'node-pty'),
+      )
+      await Promise.all(
+        parts.map((part) => cp(path.join(from, part), path.join(to, part), { recursive: true })),
+      )
+    },
   },
   // Auto-update on macOS downloads the zip, not a dmg.
   makers: [new MakerZIP({}, ['darwin'])],

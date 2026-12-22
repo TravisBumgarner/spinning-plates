@@ -8,9 +8,11 @@ import { UpdateSourceType, updateElectronApp } from 'update-electron-app'
 import { z } from 'zod'
 import type { Command, EditCommand, RecentBoard } from '@/shared/api'
 import { type Board, boardSchema } from '@/shared/board'
+import { terminalRequestSchema } from '@/shared/connections'
 import { resolveColor } from '@/shared/scales'
 import { THEME_IDS, THEMES, type ThemePreference } from '@/shared/themes'
 import { findSessionFolder } from './claudeSessions'
+import { listConnections } from './connections'
 import {
   addRecent,
   forgetRecent,
@@ -18,6 +20,13 @@ import {
   getThemePreference,
   setThemePreference,
 } from './settings'
+import {
+  resizeTerminal,
+  startTerminal,
+  stopAllTerminals,
+  stopTerminal,
+  writeTerminal,
+} from './terminals'
 
 const FILTERS = [{ name: 'Spinning Plates board', extensions: ['plates'] }]
 
@@ -193,6 +202,30 @@ ipcMain.handle('find-session-folder', (_event, sessionId: unknown) =>
   findSessionFolder(z.uuid().parse(sessionId)),
 )
 
+ipcMain.handle('list-connections', listConnections)
+
+const terminalId = z.uuid()
+const terminalSize = z.object({ cols: z.int().positive(), rows: z.int().positive() })
+
+ipcMain.handle('start-terminal', (event, id: unknown, request: unknown, size: unknown) => {
+  const key = terminalId.parse(id)
+  const page = event.sender
+  const sendTo = (channel: string, value: unknown) => {
+    if (!page.isDestroyed()) page.send(channel, value)
+  }
+  return startTerminal(key, terminalRequestSchema.parse(request), terminalSize.parse(size), {
+    onData: (data) => sendTo('terminal-data', { id: key, data }),
+    onExit: () => sendTo('terminal-exit', key),
+  })
+})
+ipcMain.handle('write-terminal', (_event, id: unknown, data: unknown) =>
+  writeTerminal(terminalId.parse(id), z.string().parse(data)),
+)
+ipcMain.handle('resize-terminal', (_event, id: unknown, size: unknown) =>
+  resizeTerminal(terminalId.parse(id), terminalSize.parse(size)),
+)
+ipcMain.handle('stop-terminal', (_event, id: unknown) => stopTerminal(terminalId.parse(id)))
+
 ipcMain.handle('get-theme-preference', getThemePreference)
 
 ipcMain.handle('log-error', (_event, message: unknown, context: unknown) => {
@@ -266,6 +299,7 @@ const createWindow = () => {
     send('close')
   })
   mainWindow.on('closed', () => {
+    stopAllTerminals()
     mainWindow = null
   })
   mainWindow.webContents.on('render-process-gone', (_event, details) => {

@@ -21,6 +21,8 @@ export const useShortcuts = (): void => {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement
+      // Programs in the terminal use Esc themselves.
+      if (target.closest('.xterm')) return
       if (event.metaKey || event.ctrlKey || event.altKey) return
       if (isTyping()) {
         if (event.key === 'Escape') target.blur()

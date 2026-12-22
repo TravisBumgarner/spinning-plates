@@ -1,6 +1,7 @@
 import { useReactFlow } from '@xyflow/react'
 import { useEffect } from 'react'
 import { boardSchema } from '@/shared/board'
+import { canvasBounds } from '../canvasBounds'
 import { isTyping } from '../focus'
 import { findUrls, makeLinks } from '../links'
 import { log } from '../log'
@@ -44,8 +45,9 @@ export const useClipboard = (): void => {
       if (isTyping() || !event.clipboardData) return
       event.preventDefault()
       const { nodes, insert, addCard, updateCard } = useStore.getState()
-      const topLeft = screenToFlowPosition({ x: 0, y: 0 })
-      const bottomRight = screenToFlowPosition({ x: window.innerWidth, y: window.innerHeight })
+      const bounds = canvasBounds()
+      const topLeft = screenToFlowPosition({ x: bounds.left, y: bounds.top })
+      const bottomRight = screenToFlowPosition({ x: bounds.right, y: bounds.bottom })
       const center = { x: (topLeft.x + bottomRight.x) / 2, y: (topLeft.y + bottomRight.y) / 2 }
 
       const json = event.clipboardData.getData(CARDS_TYPE)
