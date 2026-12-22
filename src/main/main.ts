@@ -11,6 +11,7 @@ import { type Board, boardSchema } from '@/shared/board'
 import { terminalRequestSchema } from '@/shared/connections'
 import { resolveColor } from '@/shared/scales'
 import { THEME_IDS, THEMES, type ThemePreference } from '@/shared/themes'
+import { cancelCheck, checkForUpdates } from './checkForUpdates'
 import { findSessionFolder } from './claudeSessions'
 import { listConnections } from './connections'
 import {
@@ -202,6 +203,11 @@ ipcMain.handle('find-session-folder', (_event, sessionId: unknown) =>
   findSessionFolder(z.uuid().parse(sessionId)),
 )
 
+ipcMain.handle('check-for-updates', (_event, cards: unknown) =>
+  checkForUpdates(boardSchema.shape.cards.parse(cards)),
+)
+ipcMain.handle('cancel-check', cancelCheck)
+
 ipcMain.handle('list-connections', listConnections)
 
 const terminalId = z.uuid()
@@ -284,8 +290,8 @@ const command = (label: string, accelerator: string | undefined, name: Command) 
 
 const createWindow = () => {
   mainWindow = new BrowserWindow({
-    width: 1200,
-    height: 800,
+    width: 1440,
+    height: 900,
     title: app.name,
     // Shown until the page paints, so a dark theme does not open with a white flash.
     backgroundColor: canvasColor(),
@@ -300,6 +306,7 @@ const createWindow = () => {
   })
   mainWindow.on('closed', () => {
     stopAllTerminals()
+    cancelCheck()
     mainWindow = null
   })
   mainWindow.webContents.on('render-process-gone', (_event, details) => {

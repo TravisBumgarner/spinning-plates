@@ -3,6 +3,7 @@ import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Paper from '@mui/material/Paper'
+import Stack from '@mui/material/Stack'
 import Typography from '@mui/material/Typography'
 import {
   Background,
@@ -13,11 +14,12 @@ import {
   useReactFlow,
   type XYPosition,
 } from '@xyflow/react'
-import { type MouseEvent, useEffect, useMemo } from 'react'
+import { type MouseEvent, useEffect, useMemo, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { findBlockers } from '../blocked'
 import { BoardContext } from '../boardContext'
 import { canvasBounds } from '../canvasBounds'
+import { checkForUpdates } from '../checkForUpdates'
 import { runCommand } from '../commands'
 import ArrowMenu from '../components/ArrowMenu'
 import BoardText from '../components/BoardText'
@@ -27,12 +29,13 @@ import CardGroup from '../components/CardGroup'
 import Finder from '../components/Finder'
 import NewCardOutline from '../components/NewCardOutline'
 import RelatedLine from '../components/RelatedLine'
+import Updates from '../components/Updates'
 import { isMatch } from '../filter'
 import { useClipboard } from '../hooks/useClipboard'
 import { useShortcuts } from '../hooks/useShortcuts'
 import { newCardFrom } from '../newCardFrom'
 import { canConnect, cardAt, isCard, useStore } from '../store'
-import { CARD_WIDTH, DETAILS_WIDTH, GRID_GAP, SPACING } from '../styles/styleConsts'
+import { CARD_WIDTH, DETAILS_WIDTH, FIT_BOARD, GRID_GAP, SPACING } from '../styles/styleConsts'
 
 const nodeTypes = { card: Card, text: BoardText, cardGroup: CardGroup }
 const edgeTypes = { related: RelatedLine }
@@ -53,6 +56,9 @@ export default function Board() {
   const show = useStore((state) => state.show)
   const addText = useStore((state) => state.addText)
   const addGroup = useStore((state) => state.addGroup)
+  const check = useStore((state) => state.check)
+  const suggestionCount = useStore((state) => state.suggestions.length)
+  const [isReviewing, setIsReviewing] = useState(false)
   const hasSaveFailed = useStore((state) => state.hasSaveFailed)
   const { screenToFlowPosition, flowToScreenPosition, getViewport, setViewport, fitView } =
     useReactFlow()
@@ -62,7 +68,7 @@ export default function Board() {
 
   useEffect(() => {
     if (loads === 0) return
-    const frame = requestAnimationFrame(() => void fitView({ maxZoom: 1 }))
+    const frame = requestAnimationFrame(() => void fitView(FIT_BOARD))
     return () => cancelAnimationFrame(frame)
   }, [loads, fitView])
 
@@ -94,6 +100,11 @@ export default function Board() {
   const onDoubleClick = (event: MouseEvent) => {
     if (!(event.target as Element).classList.contains('react-flow__pane')) return
     addVisibleCard(screenToFlowPosition({ x: event.clientX, y: event.clientY }))
+  }
+
+  const startCheck = async () => {
+    setIsReviewing(false)
+    setIsReviewing(await checkForUpdates())
   }
 
   const middle = () => {
@@ -148,7 +159,7 @@ export default function Board() {
         >
           <NewCardOutline />
           <Background gap={GRID_GAP} />
-          <Controls showInteractive={false} />
+          <Controls showInteractive={false} fitViewOptions={FIT_BOARD} />
           {hasSaveFailed && (
             <Panel position="bottom-right">
               <Alert
@@ -160,18 +171,33 @@ export default function Board() {
             </Panel>
           )}
           <Panel position="top-left">
-            <Button startIcon={<HomeOutlined />} onClick={() => void runCommand('home')}>
-              Home
-            </Button>
-          </Panel>
-          <Panel position="top-center">
-            <Finder matches={matches} />
+            <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+              <Button startIcon={<HomeOutlined />} onClick={() => void runCommand('home')}>
+                Home
+              </Button>
+              <Finder matches={matches} />
+              {check.isRunning ? (
+                <Button onClick={() => void window.api.cancelCheck()}>Checking… Stop</Button>
+              ) : (
+                <Button onClick={() => void startCheck()}>Check for updates</Button>
+              )}
+              {suggestionCount > 0 && !isReviewing && (
+                <Button variant="contained" onClick={() => setIsReviewing(true)}>
+                  Review {suggestionCount}
+                </Button>
+              )}
+            </Stack>
+            {isReviewing && (
+              <Box sx={{ mt: 1 }}>
+                <Updates onClose={() => setIsReviewing(false)} />
+              </Box>
+            )}
           </Panel>
           <Panel position="bottom-center">
             {picked.length === 0 && pickedEdges.length === 1 ? (
               <ArrowMenu edge={pickedEdges[0]} />
             ) : (
-              <Paper elevation={2} sx={{ p: 0.5 }}>
+              <Paper elevation={2} sx={{ p: 0.5, whiteSpace: 'nowrap' }}>
                 <Button onClick={() => addVisibleCard(middle())}>Card</Button>
                 <Button onClick={() => addText(middle(), 'heading')}>Heading</Button>
                 <Button onClick={() => addText(middle(), 'note')}>Note</Button>

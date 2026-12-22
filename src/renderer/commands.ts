@@ -47,6 +47,7 @@ const run = async (command: FileCommand, path?: string): Promise<void> => {
     return
   }
   if (!(await settleChanges())) return
+  if (useStore.getState().check.isRunning) await window.api.cancelCheck()
   if (command === 'close') {
     await window.api.close()
   } else if (command === 'home') {

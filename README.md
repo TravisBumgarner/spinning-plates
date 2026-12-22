@@ -17,6 +17,12 @@ The dev server uses port 5183. `npm run package` makes an unsigned local build i
 - A card shows **Blocked** by itself while an earlier card is unfinished or someone it asked has not replied.
 - A group moves whatever sits inside it. Deleting the group keeps the cards.
 
+## Claude
+
+**Check for updates** reads the Slack messages, Linear issues and GitHub pull requests linked on unfinished cards, then lists suggestions to apply, change or dismiss. Nothing changes until you apply it. It runs your own `claude` command with read-only Slack and Linear tools, and reads GitHub through `gh`. Front emails are not checked yet.
+
+**Connections** on the home page shows which apps are logged in and logs in to the rest. Claude sessions on a card open in a terminal beside the board.
+
 ## Shortcuts
 
 In a text field, undo, copy, paste and select all act on the text. Anywhere else they act on the board.

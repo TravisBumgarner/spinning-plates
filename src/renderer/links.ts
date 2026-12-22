@@ -21,4 +21,4 @@ export const nameOfUrl = (url: string): string => {
 }
 
 export const makeLinks = (urls: string[]) =>
-  urls.map((url) => ({ id: crypto.randomUUID(), url, label: '' }))
+  urls.map((url) => ({ id: crypto.randomUUID(), url, label: '', checkedAt: '' }))

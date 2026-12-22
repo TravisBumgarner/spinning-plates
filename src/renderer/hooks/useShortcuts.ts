@@ -2,6 +2,7 @@ import { useReactFlow } from '@xyflow/react'
 import { useEffect } from 'react'
 import { isTyping } from '../focus'
 import { useStore } from '../store'
+import { FIT_BOARD } from '../styles/styleConsts'
 
 /** Shortcuts with no modifier key live here, because a menu would steal them from text fields. */
 export const useShortcuts = (): void => {
@@ -13,7 +14,7 @@ export const useShortcuts = (): void => {
         if (command === 'zoom-in') void zoomIn()
         if (command === 'zoom-out') void zoomOut()
         if (command === 'zoom-reset') void zoomTo(1)
-        if (command === 'zoom-fit') void fitView({ maxZoom: 1 })
+        if (command === 'zoom-fit') void fitView(FIT_BOARD)
       }),
     [fitView, zoomIn, zoomOut, zoomTo],
   )
@@ -37,7 +38,7 @@ export const useShortcuts = (): void => {
       } else if (event.key === 'Escape') {
         selectAll(false)
       } else if (event.code === 'Digit1' && event.shiftKey) {
-        void fitView({ maxZoom: 1 })
+        void fitView(FIT_BOARD)
       } else if (event.key === 'Enter') {
         const picked = nodes.filter((node) => node.selected)
         if (picked.length !== 1) return

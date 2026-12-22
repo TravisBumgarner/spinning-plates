@@ -12,7 +12,12 @@ export const CARD_HEIGHT = 76
 export const STRIPE_WIDTH = 10
 export const TEXT_WIDTH = { heading: 800, note: 360 } as const
 export const FINDER_WIDTH = { search: 180, show: 150 } as const
-export const TERMINAL_WIDTH = 'min(640px, 50%)'
+export const TERMINAL_WIDTH = 'min(640px, 45%)'
 export const DETAILS_WIDTH = 320
+/** Fits the whole board between the toolbars. */
+export const FIT_BOARD = {
+  maxZoom: 1,
+  padding: { top: '90px', bottom: '80px', x: '40px' },
+} as const
 export const GRID_GAP = 24
 export const TILE_WIDTH = 240

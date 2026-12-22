@@ -15,7 +15,9 @@ import {
   type BoardGroup,
   type BoardText,
   type CardData,
+  type CheckResult,
   EMPTY_CARD,
+  type Suggestion,
 } from '@/shared/board'
 import type { Show } from './filter'
 import { CARD_HEIGHT, CARD_WIDTH, GRID_GAP } from './styles/styleConsts'
@@ -33,9 +35,13 @@ const isGroup = (node: BoardNode): node is GroupNode => node.type === 'cardGroup
 type Snapshot = {
   nodes: BoardNode[]
   edges: Edge[]
+  suggestions: Suggestion[]
   /** Unique per edit and restored by undo, so undoing back to the saved board counts as saved. */
   revision: number
 }
+
+type Check = { isRunning: boolean; error: string | null; problems: CheckResult['problems'] }
+const NO_CHECK: Check = { isRunning: false, error: null, problems: [] }
 
 type State = Snapshot & {
   savedRevision: number
@@ -49,6 +55,7 @@ type State = Snapshot & {
   editingId: string | null
   /** What moves along with the groups being dragged. */
   carried: Set<string>
+  check: Check
   query: string
   show: Show
   screen: 'home' | 'board'
@@ -65,6 +72,11 @@ type State = Snapshot & {
   updateGroup: (id: string, title: string) => void
   addArrow: (from: string, to: string) => void
   setArrowKind: (id: string, kind: ArrowKind) => void
+  setCheck: (check: Check) => void
+  /** Files what a check found, and notes which links it read. */
+  addSuggestions: (result: CheckResult, checkedAt: string) => void
+  /** Takes a suggestion off the list, first making its change when it was accepted. */
+  settleSuggestion: (suggestion: Suggestion, isAccepted: boolean) => void
   setView: (view: Partial<Pick<State, 'query' | 'show'>>) => void
   /** Adds copies with new ids, moved by `offset`, and selects them. */
   insert: (items: Board, offset: Point) => void
@@ -87,11 +99,16 @@ let lastRevision = 0
 /** Room above grouped cards for the group's name. */
 const GROUP_HEADER = 64
 
-const snapshot = ({ nodes, edges, revision }: State): Snapshot => ({ nodes, edges, revision })
+const snapshot = ({ nodes, edges, suggestions, revision }: State): Snapshot => ({
+  nodes,
+  edges,
+  suggestions,
+  revision,
+})
 
 const commit = (
   state: State,
-  change: Partial<Pick<Snapshot, 'nodes' | 'edges'>>,
+  change: Partial<Pick<Snapshot, 'nodes' | 'edges' | 'suggestions'>>,
   stepKey: string | null = null,
 ): Partial<State> => {
   const continuesStep = stepKey !== null && stepKey === state.stepKey
@@ -170,6 +187,28 @@ const inside = (nodes: BoardNode[], groupIds: Set<string>): Set<string> => {
   )
 }
 
+const changeFrom = (card: CardData, suggestion: Suggestion): Partial<CardData> => {
+  if (suggestion.kind === 'status') return { status: suggestion.status }
+  if (suggestion.kind === 'note') {
+    return { notes: [card.notes, suggestion.text].filter(Boolean).join('\n\n') }
+  }
+  const { askId } = suggestion
+  return { asks: card.asks.map((ask) => (ask.id === askId ? { ...ask, hasReplied: true } : ask)) }
+}
+
+const wouldChange = (card: CardData, suggestion: Suggestion): boolean => {
+  if (suggestion.kind === 'status') return card.status !== suggestion.status
+  if (suggestion.kind === 'note') return true
+  return card.asks.some(({ id, hasReplied }) => id === suggestion.askId && !hasReplied)
+}
+
+/** Two suggestions about the same thing: only the newer one is worth keeping. */
+const subjectOf = (suggestion: Suggestion): string => {
+  const { id, kind, cardId } = suggestion
+  if (kind === 'note') return id
+  return [kind, cardId, kind === 'replied' && suggestion.askId].join()
+}
+
 const withSelection = <T extends { selected?: boolean }>(items: T[], selected: boolean): T[] =>
   items.map((item) => (Boolean(item.selected) === selected ? item : { ...item, selected }))
 
@@ -178,6 +217,7 @@ export const useStore = create<State>()(
     (set) => ({
       nodes: [],
       edges: [],
+      suggestions: [],
       revision: 0,
       savedRevision: 0,
       past: [],
@@ -186,6 +226,7 @@ export const useStore = create<State>()(
       loads: 0,
       editingId: null,
       carried: new Set(),
+      check: NO_CHECK,
       query: '',
       show: 'all',
       screen: 'home',
@@ -339,6 +380,46 @@ export const useStore = create<State>()(
             `group:${id}`,
           ),
         ),
+      setCheck: (check) => set({ check }),
+      addSuggestions: ({ suggestions, checkedIds }, checkedAt) =>
+        set((state) => {
+          const checked = new Set(checkedIds)
+          const stamp = <T extends { id: string }>(item: T): T =>
+            checked.has(item.id) ? { ...item, checkedAt } : item
+          const nodes = state.nodes.map((node) =>
+            isCard(node)
+              ? {
+                  ...node,
+                  data: {
+                    ...node.data,
+                    links: node.data.links.map(stamp),
+                    asks: node.data.asks.map(stamp),
+                  },
+                }
+              : node,
+          )
+          const cards = new Map(nodes.filter(isCard).map(({ id, data }) => [id, data]))
+          const fresh = suggestions.filter((suggestion) => {
+            const card = cards.get(suggestion.cardId)
+            return card !== undefined && wouldChange(card, suggestion)
+          })
+          const replaced = new Set(fresh.map(subjectOf))
+          const kept = state.suggestions.filter((old) => !replaced.has(subjectOf(old)))
+          return commit(state, { nodes, suggestions: [...kept, ...fresh] })
+        }),
+      settleSuggestion: (suggestion, isAccepted) =>
+        set((state) =>
+          commit(state, {
+            suggestions: state.suggestions.filter(({ id }) => id !== suggestion.id),
+            nodes: isAccepted
+              ? state.nodes.map((node) =>
+                  node.id === suggestion.cardId && isCard(node)
+                    ? { ...node, data: { ...node.data, ...changeFrom(node.data, suggestion) } }
+                    : node,
+                )
+              : state.nodes,
+          }),
+        ),
       setView: (view) => set(view),
       insert: (items, offset) =>
         set((state) => {
@@ -369,7 +450,8 @@ export const useStore = create<State>()(
           )
           const isUnchanged =
             nodes.length === state.nodes.length && edges.length === state.edges.length
-          return isUnchanged ? state : commit(state, { nodes, edges })
+          const suggestions = state.suggestions.filter(({ cardId }) => kept.has(cardId))
+          return isUnchanged ? state : commit(state, { nodes, edges, suggestions })
         }),
       selectAll: (selected) =>
         set((state) => ({
@@ -401,6 +483,8 @@ export const useStore = create<State>()(
         set((state) => ({
           nodes: board ? makeNodes(board) : [],
           edges: board?.arrows.map(makeEdge) ?? [],
+          suggestions: board?.suggestions ?? [],
+          check: NO_CHECK,
           revision,
           savedRevision: revision,
           past: [],
@@ -424,7 +508,12 @@ export const useStore = create<State>()(
 
 export const isDirty = ({ revision, savedRevision }: State): boolean => revision !== savedRevision
 
-export const toBoard = ({ nodes, edges }: Pick<State, 'nodes' | 'edges'>): Board => ({
+export const toBoard = ({
+  nodes,
+  edges,
+  suggestions,
+}: Pick<State, 'nodes' | 'edges' | 'suggestions'>): Board => ({
+  suggestions,
   version: 1,
   cards: nodes.filter(isCard).map(({ id, data, position }) => ({ id, ...data, ...position })),
   arrows: edges.map(({ id, source, target, type }) => ({
@@ -449,6 +538,7 @@ export const selection = ({ nodes, edges }: State): Board => {
   const picked = nodes.filter(({ id }) => ids.has(id))
   return toBoard({
     nodes: picked,
+    suggestions: [],
     edges: edges.filter((edge) => ids.has(edge.source) && ids.has(edge.target)),
   })
 }

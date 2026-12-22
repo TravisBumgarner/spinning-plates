@@ -10,7 +10,15 @@ export const STATUSES = [
   'Unchanged',
 ] as const
 
-const linkSchema = z.object({ id: z.string(), url: z.string(), label: z.string() })
+/** When Claude last looked at a link, or empty for never. */
+const checkedAt = z.string().default('')
+
+const linkSchema = z.object({
+  id: z.string(),
+  url: z.string(),
+  label: z.string(),
+  checkedAt,
+})
 
 /** Something needed from someone else, and where it was asked. */
 const askSchema = z.object({
@@ -19,6 +27,7 @@ const askSchema = z.object({
   need: z.string(),
   url: z.string(),
   hasReplied: z.boolean(),
+  checkedAt,
 })
 
 /** `folder` is empty when Claude has no record of the session on this Mac. */
@@ -65,12 +74,27 @@ const arrowSchema = z.object({
   kind: z.enum(['before', 'related']).default('before'),
 })
 
+const suggestionBase = {
+  id: z.string(),
+  cardId: z.string(),
+  reason: z.string(),
+  url: z.string(),
+}
+
+/** An update Claude proposes, kept with the board until it is applied or dismissed. */
+export const suggestionSchema = z.discriminatedUnion('kind', [
+  z.object({ ...suggestionBase, kind: z.literal('status'), status: z.enum(STATUSES) }),
+  z.object({ ...suggestionBase, kind: z.literal('replied'), askId: z.string() }),
+  z.object({ ...suggestionBase, kind: z.literal('note'), text: z.string().min(1) }),
+])
+
 export const boardSchema = z.object({
   version: z.literal(1),
   cards: z.array(cardSchema),
   arrows: z.array(arrowSchema),
   texts: z.array(textSchema).default([]),
   groups: z.array(groupSchema).default([]),
+  suggestions: z.array(suggestionSchema).default([]),
 })
 
 export type Status = (typeof STATUSES)[number]
@@ -81,11 +105,25 @@ export type BoardText = Board['texts'][number]
 export type BoardGroup = Board['groups'][number]
 export type Arrow = Board['arrows'][number]
 export type ArrowKind = Arrow['kind']
+export type Suggestion = Board['suggestions'][number]
+export type CheckResult = {
+  suggestions: Suggestion[]
+  /** Links and asks that were read, so the next check can start from there. */
+  checkedIds: string[]
+  problems: { name: string; reason: string }[]
+}
 export type Link = BoardCard['links'][number]
 export type Ask = BoardCard['asks'][number]
 export type Session = BoardCard['sessions'][number]
 
-export const EMPTY_BOARD: Board = { version: 1, cards: [], arrows: [], texts: [], groups: [] }
+export const EMPTY_BOARD: Board = {
+  version: 1,
+  cards: [],
+  arrows: [],
+  texts: [],
+  groups: [],
+  suggestions: [],
+}
 
 export const EMPTY_CARD: CardData = {
   title: '',

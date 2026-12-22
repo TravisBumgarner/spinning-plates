@@ -136,7 +136,14 @@ export default function CardDetails({ card, blockers }: Props) {
     update({
       asks: [
         ...data.asks,
-        { id: crypto.randomUUID(), person: '', need: '', url: '', hasReplied: false },
+        {
+          id: crypto.randomUUID(),
+          person: '',
+          need: '',
+          url: '',
+          hasReplied: false,
+          checkedAt: '',
+        },
       ],
     })
   const addSession = (text: string): boolean => {
@@ -224,7 +231,7 @@ export default function CardDetails({ card, blockers }: Props) {
                   label="Where you asked"
                   placeholder="Link to Slack or email"
                   value={ask.url}
-                  onChange={(url) => changeAsk(ask, { url: url.trim() })}
+                  onChange={(url) => changeAsk(ask, { url: url.trim(), checkedAt: '' })}
                 />
                 {findUrls(ask.url).length > 0 && <OpenLink url={ask.url} />}
               </Stack>

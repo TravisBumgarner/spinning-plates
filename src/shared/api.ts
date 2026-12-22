@@ -1,4 +1,4 @@
-import type { Board } from './board'
+import type { Board, BoardCard, CheckResult } from './board'
 import type { Connection, TerminalRequest } from './connections'
 import type { ThemePreference } from './themes'
 
@@ -47,6 +47,9 @@ export type Api = {
   close: () => Promise<void>
   /** Empty when Claude has no record of the session on this Mac. */
   findSessionFolder: (sessionId: string) => Promise<string>
+  /** Null when canceled. */
+  checkForUpdates: (cards: BoardCard[]) => Promise<CheckResult | null>
+  cancelCheck: () => Promise<void>
   listConnections: () => Promise<Connection[]>
   startTerminal: (id: string, request: TerminalRequest, size: TerminalSize) => Promise<void>
   writeTerminal: (id: string, data: string) => Promise<void>
