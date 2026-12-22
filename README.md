@@ -1,0 +1,38 @@
+# Spinning Plates
+
+An infinite canvas for work that depends on other work. Each board is a `.plates` file you keep wherever you like.
+
+## Run it
+
+```bash
+npm run bootstrap
+npm run dev
+```
+
+The dev server uses port 5183. `npm run package` makes an unsigned local build in `out/`. Errors are logged to `~/Library/Logs/Spinning Plates/`; nothing is sent anywhere.
+
+## Shortcuts
+
+In a text field, undo, copy, paste and select all act on the text. Anywhere else they act on the board.
+
+| Keys                         | Does                                                    |
+| ---------------------------- | ------------------------------------------------------- |
+| Cmd+Z, Shift+Cmd+Z           | Undo, redo                                              |
+| Cmd+X, Cmd+C, Cmd+V          | Cut, copy, paste cards. Pasting plain text makes a card |
+| Cmd+D                        | Duplicate                                               |
+| Cmd+A, Esc                   | Select all, select none                                 |
+| Enter, Esc                   | Edit the selected card's title, stop editing            |
+| Delete or Backspace          | Delete the selection                                    |
+| Arrow keys                   | Nudge the selection                                     |
+| Shift+Cmd+H                  | Home                                                    |
+| Cmd+=, Cmd+-, Cmd+0, Shift+1 | Zoom in, out, actual size, fit                          |
+
+## Colors
+
+`src/shared/scales.ts` holds the 50 to 950 scales. `src/shared/themes.ts` maps each job ("canvas", "In Progress") to a step. Components only use jobs, through `theme.app`. A new entry in `THEMES` appears in **View > Theme** by itself.
+
+## Release
+
+Bump `version` in `package.json`, push, then run **Release macOS app** from the Actions tab. It needs these repository secrets, the same ones todo-today uses: `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_ID`, `APPLE_PASSWORD`, `APPLE_TEAM_ID`, `APPLE_IDENTITY`.
+
+To undo a release, delete it on GitHub and publish a higher version; installed copies never downgrade.

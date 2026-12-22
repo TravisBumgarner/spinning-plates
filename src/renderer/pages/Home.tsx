@@ -1,0 +1,60 @@
+import Box from '@mui/material/Box'
+import Button from '@mui/material/Button'
+import Stack from '@mui/material/Stack'
+import Typography from '@mui/material/Typography'
+import { useCallback, useEffect, useState } from 'react'
+import type { RecentBoard } from '@/shared/api'
+import { runCommand } from '../commands'
+import BoardTile from '../components/BoardTile'
+import { TILE_WIDTH } from '../styles/styleConsts'
+
+export default function Home() {
+  const [recents, setRecents] = useState<RecentBoard[] | null>(null)
+
+  const refresh = useCallback(async () => setRecents(await window.api.listRecents()), [])
+
+  // Files can be moved or deleted in Finder while the app is in the background.
+  useEffect(() => {
+    const onFocus = () => void refresh()
+    onFocus()
+    window.addEventListener('focus', onFocus)
+    return () => window.removeEventListener('focus', onFocus)
+  }, [refresh])
+
+  const forget = async (path: string) => {
+    await window.api.forgetRecent(path)
+    await refresh()
+  }
+
+  return (
+    <Box component="main" sx={{ height: '100%', overflow: 'auto', p: 4 }}>
+      <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 3 }}>
+        <Typography variant="h1" sx={{ flexGrow: 1 }}>
+          Your boards
+        </Typography>
+        <Button onClick={() => void runCommand('open')}>Open…</Button>
+        <Button variant="contained" onClick={() => void runCommand('new')}>
+          New board
+        </Button>
+      </Stack>
+      {recents?.length === 0 && (
+        <Typography color="textSecondary">Boards you save or open will show up here.</Typography>
+      )}
+      <Box
+        component="ul"
+        sx={{
+          display: 'grid',
+          gridTemplateColumns: `repeat(auto-fill, minmax(${TILE_WIDTH}px, 1fr))`,
+          gap: 2,
+          p: 0,
+          m: 0,
+          listStyle: 'none',
+        }}
+      >
+        {recents?.map((recent) => (
+          <BoardTile key={recent.path} recent={recent} onForget={() => void forget(recent.path)} />
+        ))}
+      </Box>
+    </Box>
+  )
+}
