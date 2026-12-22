@@ -1,0 +1,14 @@
+node_modules/
+out/
+.vite/
+.DS_Store
+*.log
+*.tsbuildinfo
+
+# This repo is public and boards hold work details.
+*.plates
+*.plates.tmp
+
+.env
+.env.*
+!.env.example
